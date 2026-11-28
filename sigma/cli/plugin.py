@@ -158,7 +158,7 @@ def install_plugin(
     for plugin_identifier, plugin in plugins:
         plugin.install()
         click.echo(f"Successfully installed plugin '{plugin_identifier}'")
-    
+
     if check_pysigma:
         check_pysigma_command()
 
