@@ -1,0 +1,13 @@
+title: Ping Execution
+id: 1b4c6c7a-0e6c-4a53-9d2b-3f1c1e0a0001
+name: ping_execution
+status: test
+level: low
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection:
+        Image|endswith: '\PING.EXE'
+        CommandLine|contains: '-n '
+    condition: selection

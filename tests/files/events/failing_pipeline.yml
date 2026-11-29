@@ -1,0 +1,10 @@
+name: Fail keyword rules
+priority: 10
+transformations:
+    - id: fail_keywords
+      type: rule_failure
+      message: Keyword rules are not supported
+      rule_conditions:
+          - type: rule_attribute
+            attribute: level
+            value: critical

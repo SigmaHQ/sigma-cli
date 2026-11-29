@@ -35,6 +35,7 @@ from .check import check
 from .plugin import plugin_group
 from .analyze import analyze_group
 from .pysigma import pysigma_group
+from .match import match
 
 
 CONTEXT_SETTINGS={
@@ -77,6 +78,7 @@ def main():
     cli.add_command(list_group)
     cli.add_command(convert)
     cli.add_command(check)
+    cli.add_command(match)
     cli.add_command(version)
     cli()
 

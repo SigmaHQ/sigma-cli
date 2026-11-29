@@ -1,0 +1,10 @@
+title: Payload Keyword
+id: 1b4c6c7a-0e6c-4a53-9d2b-3f1c1e0a0030
+status: test
+level: critical
+logsource:
+    product: linux
+detection:
+    keywords:
+        - 'payload.sh'
+    condition: keywords
