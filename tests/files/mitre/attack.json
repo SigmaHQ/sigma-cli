@@ -1,0 +1,36 @@
+{
+  "type": "bundle",
+  "objects": [
+    {
+      "type": "x-mitre-collection",
+      "x_mitre_version": "0.0"
+    },
+    {
+      "type": "x-mitre-tactic",
+      "x_mitre_shortname": "persistence",
+      "external_references": [
+        {"source_name": "mitre-attack", "external_id": "TA0003"}
+      ]
+    },
+    {
+      "type": "attack-pattern",
+      "name": "Server Software Component",
+      "external_references": [
+        {"source_name": "mitre-attack", "external_id": "T1505"}
+      ],
+      "kill_chain_phases": [
+        {"kill_chain_name": "mitre-attack", "phase_name": "persistence"}
+      ]
+    },
+    {
+      "type": "attack-pattern",
+      "name": "Web Shell",
+      "external_references": [
+        {"source_name": "mitre-attack", "external_id": "T1505.003"}
+      ],
+      "kill_chain_phases": [
+        {"kill_chain_name": "mitre-attack", "phase_name": "persistence"}
+      ]
+    }
+  ]
+}
