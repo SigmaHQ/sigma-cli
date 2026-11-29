@@ -1,0 +1,9 @@
+{
+  "@graph": [
+    {
+      "@id": "d3f:FileAnalysis",
+      "d3f:d3fend-id": "D3-FA",
+      "rdfs:label": "File Analysis"
+    }
+  ]
+}
