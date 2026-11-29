@@ -2,27 +2,71 @@ import json
 import hashlib
 import os
 import pathlib
+import re
 import textwrap
-from typing import Sequence
+from typing import Optional, Sequence
 
 import click
 
-from sigma.cli.rules import load_rules, check_rule_errors
+from sigma.cli.rules import escape_control_chars, load_rules, check_rule_errors
 from sigma.collection import SigmaCollection
 from sigma.correlations import SigmaCorrelationRule
 from sigma.conversion.base import Backend
 from sigma.exceptions import (
+    SigmaConversionError,
     SigmaError,
     SigmaPipelineNotAllowedForBackendError,
     SigmaPipelineNotFoundError,
 )
 from sigma.plugins import InstalledSigmaPlugins
+from sigma.processing.pipeline import ProcessingPipeline
+from sigma.processing.resolver import ProcessingPipelineResolver
+from sigma.cli.pysigma import build_sigma_policy
 
 plugins = InstalledSigmaPlugins.autodiscover()
 backends = plugins.backends
 pipelines = plugins.pipelines
 pipeline_resolver = plugins.get_pipeline_resolver()
 pipeline_list = list(pipeline_resolver.pipelines.keys())
+
+
+class PolicyPipelineResolver(ProcessingPipelineResolver):
+    """
+    Pipeline resolver that parses pipeline files with a Sigma policy.
+
+    pySigma checks the template vars settings (allow_template_vars, vars_allowed_paths) while the
+    template postprocessing items are constructed, which happens when the pipeline YAML is parsed.
+    Attaching the policy to the resolved pipeline afterwards is too late: the vars file has already
+    been executed. The policy therefore has to be passed to ProcessingPipeline.from_yaml.
+    """
+
+    policy = None
+
+    def resolve_pipeline(self, spec: str, target: Optional[str] = None) -> ProcessingPipeline:
+        if spec in self.pipelines:
+            return super().resolve_pipeline(spec, target)
+        try:
+            with open(spec, "r") as f:
+                resolved_pipeline = ProcessingPipeline.from_yaml(
+                    f.read(), source_path=spec, policy=self.policy
+                )
+        except OSError:
+            raise SigmaPipelineNotFoundError(spec)
+        if target is not None and not (
+            len(resolved_pipeline.allowed_backends) == 0
+            or target in resolved_pipeline.allowed_backends
+        ):
+            raise SigmaPipelineNotAllowedForBackendError(spec, target)
+        return resolved_pipeline
+
+
+def resolve_pipelines(pipeline_specs, target, policy) -> ProcessingPipeline:
+    """Resolve pipeline names and files into one pipeline, loading files under *policy*."""
+    resolver = PolicyPipelineResolver(pipelines=pipeline_resolver.pipelines)
+    resolver.policy = policy
+    resolved = resolver.resolve(list(pipeline_specs), target)
+    resolved.policy = policy
+    return resolved
 
 
 class KeyValueParamType(click.ParamType):
@@ -88,9 +132,11 @@ def render_output_filename(template: str, rule_source_path: pathlib.Path, base_d
     try:
         relative_path = rule_source_path.relative_to(base_dir)
     except ValueError:
-        # If rule_source_path is not relative to base_dir, use the rule path as-is
-        relative_path = rule_source_path
-    
+        # If rule_source_path is not relative to base_dir, use the rule path without its anchor
+        # (root/drive) and without '.'/'..' components, so it stays below the output directory.
+        parts = rule_source_path.parts[1:] if rule_source_path.anchor else rule_source_path.parts
+        relative_path = pathlib.Path(*(p for p in parts if p not in (".", "..")))
+
     # Get parent directory path (without filename)
     if relative_path.parent != pathlib.Path("."):
         path_component = str(relative_path.parent)
@@ -109,8 +155,37 @@ def render_output_filename(template: str, rule_source_path: pathlib.Path, base_d
     
     # Clean up any double slashes or empty path components
     rendered = rendered.replace("//", "/").strip("/")
-    
+
     return pathlib.Path(rendered)
+
+
+def safe_filename(name: str) -> str:
+    """
+    Turn an arbitrary string (e.g. a rule title) into a single, harmless path component.
+    Path separators and other special characters are replaced, so the result can't
+    traverse directories.
+    """
+    safe = re.sub(r"[^\w\-. ]", "_", name).strip()
+    if safe in ("", ".", ".."):
+        safe = "rule_" + hashlib.sha256(name.encode()).hexdigest()[:16]
+    return safe
+
+
+def contained_output_path(output_dir: pathlib.Path, relative_path: pathlib.Path) -> pathlib.Path:
+    """
+    Join a rendered output filename to the output directory and make sure the result
+    stays inside it. Raises click.ClickException otherwise.
+    """
+    if (
+        relative_path.anchor
+        or ".." in relative_path.parts
+        or relative_path in (pathlib.Path(""), pathlib.Path("."))
+    ):
+        raise click.ClickException(
+            f"Refusing to write output file '{relative_path}': the path is not inside the "
+            f"output directory '{output_dir}'."
+        )
+    return output_dir / relative_path
 
 
 def write_separate_files(
@@ -125,13 +200,16 @@ def write_separate_files(
     base_dir: pathlib.Path,
 ):
     """
-    Convert rules and write each to a separate file using callback mechanism.
-    
-    This function uses the callback parameter in backend.convert() to write each
-    converted condition to a separate file. This approach works for both regular
-    rules and correlation rules, as the callback receives the rule source information
-    for each converted condition.
-    
+    Convert rules and write each to a separate file.
+
+    The whole collection is converted with backend.convert() so that rule references
+    (e.g. of correlation rules) are resolved. Afterwards, the finalized conversion result
+    of each rule that is meant to be output is written to its own file. The per-condition
+    callback of backend.convert() is not used for this, because it is invoked before the
+    query is finalized for the output format and before query postprocessing of the
+    processing pipeline, and it is also invoked for rules that are not output (e.g. base
+    rules of correlation rules).
+
     Args:
         rule_collection: Collection of Sigma rules to convert
         backend: Backend instance for conversion
@@ -147,108 +225,124 @@ def write_separate_files(
     
     # Track number of files written and conversion results per rule
     files_written = 0
-    rule_results = {}  # Maps rule ID to list of (index, result) tuples
-    
-    def write_callback(rule, output_format, index, cond, result):
-        """
-        Callback function called for each converted condition.
-        
-        Args:
-            rule: The Sigma rule being converted (SigmaRule or SigmaCorrelationRule)
-            output_format: The output format
-            index: Index of the condition being converted
-            cond: The condition being converted
-            result: The conversion result
-            
-        Returns:
-            The result unchanged (we just write it to file as a side effect)
-        """
-        nonlocal files_written
-        
-        # Skip None results
-        if result is None:
-            return result
-        
-        # Get rule ID for grouping results - Sigma rules should always have an id or title
-        if hasattr(rule, 'id') and rule.id:
-            rule_id = rule.id
-        elif hasattr(rule, 'title') and rule.title:
-            rule_id = rule.title
-        else:
-            # This should rarely happen - Sigma rules should have id or title
-            # Use stable hash of rule string representation for reproducibility
-            rule_hash = hashlib.sha256(str(rule).encode()).hexdigest()[:16]
-            rule_id = f"unknown_{rule_hash}"
-            click.echo(f"Warning: Rule has no ID or title, using generated identifier: {rule_id}", err=True)
-        
-        # Store result for this rule
-        if rule_id not in rule_results:
-            rule_results[rule_id] = []
-        rule_results[rule_id].append((result, rule))
-        
-        return result
-    
-    # Convert the entire collection with the callback
-    try:
-        backend.convert(rule_collection, format, correlation_method, callback=write_callback)
-    except Exception as e:
-        click.echo(f"Warning: Failed to convert rules: {e}", err=True)
-    
-    # Now write the collected results to files
-    for rule_id, results in rule_results.items():
-        if not results:
+    rule_results = {}  # Maps id() of the rule object to list of (result, rule) tuples
+
+    # Convert rule by rule (mirroring Backend.convert) so that one failing rule neither
+    # aborts the conversion of the remaining rules nor gets silently ignored. Each
+    # successful conversion stores the finalized result on the rule, collected below.
+    failed_rules = []
+    backend.init_processing_pipeline(format)
+    rule_collection.resolve_rule_references()
+    for rule in rule_collection.rules:
+        try:
+            if isinstance(rule, SigmaCorrelationRule):
+                backend.convert_correlation_rule(rule, format, correlation_method)
+            else:
+                backend.convert_rule(rule, format)
+        except (SigmaError, NotImplementedError) as e:
+            failed_rules.append((rule, e))
+            click.echo(f"Error: Failed to convert rule {rule.source or rule.title}: {e}", err=True)
+
+    # Collect the finalized conversion results of all rules that are output
+    for rule in rule_collection.get_output_rules():
+        try:
+            results = rule.get_conversion_result()
+        except SigmaConversionError:
+            # Rule was not converted (conversion failed or was aborted)
             continue
-        
+
+        # Group results by rule object: ids and titles are not guaranteed to be unique (e.g. two
+        # rules without id sharing a title) and would merge the results of different rules.
+        results = [(result, rule) for result in results if result is not None]
+        if results:
+            rule_results[id(rule)] = results
+
+    # Determine the output file of each result. Several results can share a file name, e.g. the
+    # queries of a rule with multiple conditions or of multiple rules contained in one YAML file
+    # if the template doesn't contain {index}.
+    outputs = {}  # Maps normalized output path to list of (output_path, result, rule) tuples
+    for results in rule_results.values():
         # Get the rule from the first result
         _, rule = results[0]
-        
+
         # Get rule source path
         if rule.source and hasattr(rule.source, 'path'):
             rule_source_path = pathlib.Path(rule.source.path)
         else:
-            # If no source path, use rule ID or title as filename
-            rule_source_path = pathlib.Path(f"{rule.id or rule.title}.yml")
-        
-        # Write results
-        if len(results) == 1:
-            # Single result, no index needed
-            result, _ = results[0]
-            output_path = output_dir / render_output_filename(filename_template, rule_source_path, base_dir, None)
-            output_path.parent.mkdir(parents=True, exist_ok=True)
-            
-            if isinstance(result, str):
-                output_path.write_bytes(bytes(result, encoding))
-                files_written += 1
-            elif isinstance(result, bytes):
-                output_path.write_bytes(result)
-                files_written += 1
-            elif isinstance(result, dict):
-                output_path.write_bytes(bytes(json.dumps(result, indent=json_indent), encoding))
-                files_written += 1
-            else:
-                click.echo(f"Warning: Backend returned unexpected format '{type(result).__name__}' for rule '{rule.title}' (source: {rule.source}). Expected str, bytes, or dict. Result will not be written to file.", err=True)
+            # If no source path, use rule ID or title as filename. The title is rule content
+            # and must not be able to introduce directory components.
+            rule_source_path = pathlib.Path(safe_filename(str(rule.id or rule.title)) + ".yml")
+
+        # Multiple results get a sequential index (1, 2, 3...) instead of the condition index
+        # because conditions that produce no query leave gaps. We want consistent, predictable
+        # filenames.
+        for file_idx, (result, _) in enumerate(results, start=1):
+            index = file_idx if len(results) > 1 else None
+            if not isinstance(result, (str, bytes, dict)):
+                click.echo(f"Warning: Backend returned unexpected format '{type(result).__name__}' for rule '{escape_control_chars(rule.title)}' result {file_idx}/{len(results)} (source: {escape_control_chars(rule.source)}). Expected str, bytes, or dict. This result will not be written to file.", err=True)
+                continue
+            output_path = contained_output_path(
+                output_dir, render_output_filename(filename_template, rule_source_path, base_dir, index)
+            )
+            outputs.setdefault(os.path.normcase(os.path.abspath(output_path)), []).append(
+                (output_path, result, rule)
+            )
+
+    def to_bytes(result):
+        if isinstance(result, str):
+            return bytes(result, encoding)
+        elif isinstance(result, bytes):
+            return result
         else:
-            # Multiple results, add sequential index to filename
-            # We use enumerate for sequential numbering (1, 2, 3...) instead of the callback index
-            # because the callback index represents the condition number within the rule, which may
-            # not be sequential or may have gaps. We want consistent, predictable filenames.
-            for file_idx, (result, _) in enumerate(results, start=1):
-                output_path = output_dir / render_output_filename(filename_template, rule_source_path, base_dir, file_idx)
-                output_path.parent.mkdir(parents=True, exist_ok=True)
-                
-                if isinstance(result, str):
-                    output_path.write_bytes(bytes(result, encoding))
-                    files_written += 1
-                elif isinstance(result, bytes):
-                    output_path.write_bytes(result)
-                    files_written += 1
-                elif isinstance(result, dict):
-                    output_path.write_bytes(bytes(json.dumps(result, indent=json_indent), encoding))
-                    files_written += 1
-                else:
-                    click.echo(f"Warning: Backend returned unexpected format '{type(result).__name__}' for rule '{rule.title}' result {file_idx}/{len(results)} (source: {rule.source}). Expected str, bytes, or dict. This result will not be written to file.", err=True)
-    
+            return bytes(json.dumps(result, indent=json_indent), encoding)
+
+    # Write each output file once. Results of the same source file are joined like in single
+    # file output, results of different source files (or binary results) collide: only the
+    # first one is written, the others are reported and not silently overwritten.
+    collisions = 0
+    for items in outputs.values():
+        output_path, first_result, first_rule = items[0]
+        joined, colliding = [items[0]], []
+        for item in items[1:]:
+            _, result, rule = item
+            if (
+                str(rule.source) != str(first_rule.source)
+                or isinstance(result, bytes)
+                or isinstance(first_result, bytes)
+            ):
+                colliding.append(item)
+            else:
+                joined.append(item)
+        if colliding:
+            collisions += len(colliding)
+            click.echo(
+                f"Error: Output file '{escape_control_chars(output_path)}' is already used for rule "
+                f"'{escape_control_chars(first_rule.title)}' (source: {escape_control_chars(first_rule.source)}). Not written: "
+                + ", ".join(
+                    f"rule '{escape_control_chars(rule.title)}' (source: {escape_control_chars(rule.source)})"
+                    for _, _, rule in colliding
+                ),
+                err=True,
+            )
+
+        separator = "\n" if all(isinstance(result, dict) for _, result, _ in joined) else "\n\n"
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_bytes(
+            bytes(separator, encoding).join(to_bytes(result) for _, result, _ in joined)
+        )
+        files_written += 1
+
     click.echo(f"Wrote {files_written} file(s) to {output_dir}", err=True)
+
+    if collisions:
+        raise click.ClickException(
+            f"{collisions} result(s) not written because their output file names collide. "
+            "Use {path} and/or {index} in --output-filename-template to get distinct file names."
+        )
+    if failed_rules:
+        raise click.ClickException(
+            f"{len(failed_rules)} rule(s) failed to convert, see errors above."
+        )
 
 
 @click.command()
@@ -360,6 +454,25 @@ def write_separate_files(
     help="Backend-specific options provided as key=value pair.",
 )
 @click.option(
+    "--policy",
+    "policy_profile",
+    type=click.Choice(["safe", "trusted"]),
+    default=None,
+    help="Security policy profile: 'safe' (RE2 regex, restrictive) or 'trusted' (Python regex, permissive). Defaults to the pySigma default policy.",
+)
+@click.option(
+    "--regex-engine",
+    type=click.Choice(["re2", "python"]),
+    default=None,
+    help="Override the regex engine independently of --policy: 're2' (DoS-safe) or 'python' (broader support).",
+)
+@click.option(
+    "--allow-external-sources",
+    is_flag=True,
+    default=False,
+    help="Allow transformations that load data from external sources (files, HTTP, commands).",
+)
+@click.option(
     "--enable-template-vars",
     is_flag=True,
     default=False,
@@ -400,6 +513,9 @@ def convert(
     encoding,
     json_indent,
     backend_option,
+    policy_profile,
+    regex_engine,
+    allow_external_sources,
     enable_template_vars,
     template_vars_path,
     input,
@@ -446,18 +562,14 @@ def convert(
         for k, v in backend_options.items()
     }
 
+    policy = build_sigma_policy(policy_profile, regex_engine, enable_template_vars, template_vars_path, allow_external_sources)
+
     # Initialize processing pipeline and backend
     backend_class = backends[target]
     try:
-        processing_pipeline = pipeline_resolver.resolve(
-            pipeline, target if pipeline_check else None
+        processing_pipeline = resolve_pipelines(
+            pipeline, target if pipeline_check else None, policy
         )
-        
-        # Configure template variable settings on the processing pipeline
-        if enable_template_vars:
-            processing_pipeline.allow_template_vars = True
-        if template_vars_path:
-            processing_pipeline.vars_allowed_paths = [str(p) for p in template_vars_path]
     except SigmaPipelineNotFoundError as e:
         raise click.UsageError(
             f"The pipeline '{e.spec}' was not found.\n"
@@ -484,6 +596,8 @@ def convert(
         """
             )
         )
+    except SigmaError as e:
+        raise click.UsageError(f"Error while loading processing pipeline: {e}")
 
     try:
         backend: Backend = backend_class(
@@ -522,7 +636,7 @@ def convert(
             )
 
     try:
-        rule_collection = load_rules(input + filter, file_pattern)
+        rule_collection = load_rules(input + filter, file_pattern, policy=policy)
         check_rule_errors(rule_collection)
         
         # Check if we should write to separate files
@@ -582,7 +696,7 @@ def convert(
                     output,
                 )
             elif isinstance(result, dict):
-                click.echo(bytes(json.dumps(result, indent=json_indent), encoding))
+                click.echo(bytes(json.dumps(result, indent=json_indent), encoding), output)
             else:
                 raise click.ClickException(
                     f"Backend returned unexpected format {str(type(result))}"
@@ -592,15 +706,15 @@ def convert(
             click.echo('Error while converting')
             raise e
         else:
-            raise click.ClickException("Error while converting: " + str(e))
+            raise click.ClickException("Error while converting: " + escape_control_chars(e))
     except NotImplementedError as e:
         if verbose:
             click.echo('Feature required for conversion of Sigma rule is not supported by backend')
             raise e
         else:
-            raise click.ClickException("Feature required for conversion of Sigma rule is not supported by backend: " + str(e))
+            raise click.ClickException("Feature required for conversion of Sigma rule is not supported by backend: " + escape_control_chars(e))
 
     if len(backend.errors) > 0:
         click.echo("\nIgnored errors:", err=True)
         for rule, error in backend.errors:
-            click.echo(f"{str(rule.source)}: {str(error)}", err=True)
+            click.echo(f"{escape_control_chars(rule.source)}: {escape_control_chars(error)}", err=True)
