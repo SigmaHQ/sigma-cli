@@ -1,5 +1,6 @@
 import io
 import json
+import pathlib
 import sys
 from datetime import datetime, timezone
 
@@ -38,6 +39,11 @@ except ImportError:
 requires_evtx = pytest.mark.skipif(not has_evtx, reason="evtx package not installed")
 
 
+def native(path: str) -> str:
+    """Path as reported by sigma match, which uses the platform's path separator."""
+    return str(pathlib.Path(path))
+
+
 def invoke(args, input=None):
     return CliRunner().invoke(match, args, input=input)
 
@@ -67,7 +73,7 @@ def test_match_evtx_sysmon_text():
     result = invoke(["-e", SYSMON_EVTX, "tests/files/match/sysmon_ping.yml"])
     assert result.exit_code == 0, result.output
     assert "[low] Ping Execution (1b4c6c7a-0e6c-4a53-9d2b-3f1c1e0a0001)" in result.stdout
-    assert f"event: {SYSMON_EVTX}#1" in result.stdout
+    assert f"event: {native(SYSMON_EVTX)}#1" in result.stdout
     assert "Image: C:\\Windows\\SysWOW64\\PING.EXE" in result.stdout
     assert "CommandLine: ping  -n 6 127.0.0.1" in result.stdout
     assert "20 events processed, 11 matches of 1 rule." in result.stderr
@@ -83,7 +89,7 @@ def test_match_evtx_correlation_jsonl():
     assert len(simple) == 17
     assert all(m["events"][0]["data"]["EventID"] == 4624 for m in simple)
     assert simple[0]["events"][0]["logsource"] == {"product": "windows", "service": "security"}
-    assert simple[0]["events"][0]["source"] == SECURITY_EVTX
+    assert simple[0]["events"][0]["source"] == native(SECURITY_EVTX)
     assert simple[0]["rule"]["file"].endswith("security_logon.yml")
     assert len(correlations) > 0
     first = correlations[0]
@@ -236,7 +242,7 @@ def test_match_stdin_only_once():
 def test_match_missing_logsource():
     result = invoke(["-e", LINUX_JSONL, "tests/files/match_linux"])
     assert result.exit_code == 2
-    assert "No log source given for tests/files/events/linux.jsonl" in result.output
+    assert f"No log source given for {native(LINUX_JSONL)}" in result.output
 
 
 def test_match_quiet():
@@ -474,8 +480,6 @@ def test_flatten():
     ],
 )
 def test_detect_format(name, expected):
-    import pathlib
-
     assert detect_format(pathlib.Path(name)) == expected
 
 
@@ -513,8 +517,6 @@ def test_read_csv_empty_and_short_rows():
 
 
 def test_read_events_directory_error(tmp_path):
-    import pathlib
-
     from sigma.cli.events import EventReaderError
 
     with pytest.raises(EventReaderError):
