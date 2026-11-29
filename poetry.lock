@@ -839,27 +839,23 @@ name = "pysigma"
 version = "2.2.0"
 description = "Sigma rule processing and conversion tools"
 optional = false
-python-versions = "^3.11"
+python-versions = "<4.0,>=3.11"
 groups = ["main"]
-files = []
-develop = false
+files = [
+    {file = "pysigma-2.2.0-py3-none-any.whl", hash = "sha256:00af2fa3ba9d2a3de26b2cddf279cf6c0c5acbee72755773681168347d15672c"},
+    {file = "pysigma-2.2.0.tar.gz", hash = "sha256:a17d88da6589473cca1d88009833935d078d2307545c14ab92747ee14ac67d60"},
+]
 
 [package.dependencies]
-diskcache-community = "^5.8.5"
+diskcache-community = ">=5.8.5,<6.0.0"
 google-re2 = ">=1.0"
-jinja2 = "^3.1.6"
-jq = "^1.12"
-packaging = "^26.4"
-pyparsing = "^3.2.5"
-pyyaml = "^6.0.4"
-requests = "^2.32.5"
-types-pyyaml = "^6.0.12.20261122"
-
-[package.source]
-type = "git"
-url = "https://github.com/SigmaHQ/pySigma.git"
-reference = "main"
-resolved_reference = "1db6182efce6159431aa5e3b637310f0f84d637b"
+jinja2 = ">=3.1.6,<4.0.0"
+jq = ">=1.12,<2.0"
+packaging = ">=26.4,<27.0"
+pyparsing = ">=3.2.5,<4.0.0"
+pyyaml = ">=6.0.4,<7.0.0"
+requests = ">=2.32.5,<3.0.0"
+types-pyyaml = ">=6.0.12.20261122,<7.0.0.0"
 
 [[package]]
 name = "pytest"
@@ -1085,4 +1081,4 @@ evtx = ["evtx"]
 [metadata]
 lock-version = "2.1"
 python-versions = "^3.11"
-content-hash = "5ee701ccc9af876adb0d6f0c9626df1bd60227f8e7c27bc047b15d3b28e18402"
+content-hash = "4b797314064bd18364f4ae2fcef7bcf07aff11ceb92983e3c6c87f7217f561c2"
