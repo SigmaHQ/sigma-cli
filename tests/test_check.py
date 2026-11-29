@@ -3,6 +3,8 @@ from click.testing import CliRunner
 from sigma.cli.check import check
 import xml.etree.ElementTree as ET
 from sigma.cli.check import generate_junit_report
+from sigma.policy.regex_engine import PythonRegexEngine, RE2RegexEngine
+import sigma.policy as _sigma_policy_module
 import pathlib
 
 
@@ -149,3 +151,115 @@ def test_check_cli_generates_junitxml(tmp_path):
     assert out.exists()
     tree = ET.parse(str(out))
     assert tree.getroot().tag == "testsuites"
+
+
+def test_check_yaml_syntax_error_junitxml(tmp_path):
+    """A YAML syntax error is reported as check error and still produces the JUnit report."""
+    rules = tmp_path / "rules"
+    rules.mkdir()
+    (rules / "broken.yml").write_text("title: [unclosed\n")
+    out = tmp_path / "report.xml"
+    cli = CliRunner()
+    result = cli.invoke(check, ["--junitxml", str(out), str(rules)])
+    assert result.exit_code == 1
+    assert "Check error: YAML syntax error" in result.output
+    assert "broken.yml" in result.output
+    tree = ET.parse(str(out))
+    failures = tree.getroot().findall(".//failure")
+    assert any("YAML syntax error" in (f.text or "") for f in failures)
+
+
+def test_check_unknown_collection_action(tmp_path):
+    """Collection-level errors (not attached to any rule) must be reported and fail the check."""
+    (tmp_path / "typo.yml").write_text("action: repaet\ntitle: typo in action keyword\n")
+    cli = CliRunner()
+    result = cli.invoke(check, [str(tmp_path)])
+    assert result.exit_code == 1
+    assert "Unknown Sigma collection action 'repaet'" in result.stdout
+    assert "Found 1 errors" in result.stdout
+
+
+def test_check_invalid_filter(tmp_path):
+    """Errors in filters (kept in SigmaCollection.filters, not .rules) must fail the check."""
+    (tmp_path / "filter.yml").write_text(
+        "title: filter with invalid id\n"
+        "id: not-a-uuid\n"
+        "logsource:\n"
+        "  category: test\n"
+        "filter:\n"
+        "  rules: []\n"
+        "  selection:\n"
+        "    User: x\n"
+        "  condition: not selection\n"
+    )
+    cli = CliRunner()
+    result = cli.invoke(check, [str(tmp_path)])
+    assert result.exit_code == 1
+    assert "SigmaIdentifierError" in result.stdout
+    assert "Found 1 errors" in result.stdout
+
+
+def test_check_rule_errors_not_double_counted():
+    """Per-rule errors are also contained in SigmaCollection.errors and must be counted once."""
+    cli = CliRunner()
+    result = cli.invoke(check, ["tests/files/invalid"])
+    assert result.exit_code == 1
+    assert "Found 6 errors, 1 condition errors" in result.stdout
+
+
+def test_check_collection_error_junitxml(tmp_path):
+    rules = tmp_path / "rules"
+    rules.mkdir()
+    (rules / "typo.yml").write_text("action: repaet\ntitle: typo in action keyword\n")
+    out = tmp_path / "report.xml"
+    cli = CliRunner()
+    result = cli.invoke(check, ["--junitxml", str(out), str(rules)])
+    assert result.exit_code == 1
+    tree = ET.parse(str(out))
+    failures = tree.getroot().findall(".//failure")
+    assert any("repaet" in (f.text or "") + (f.get("message") or "") for f in failures)
+
+
+# ── Policy / SigmaPolicy option tests ──────────────────────────────────────
+
+def test_check_policy_safe():
+    """--policy safe applies SafePolicy: RE2 engine, template vars and external sources disabled."""
+    cli = CliRunner()
+    result = cli.invoke(check, ["--policy", "safe", "tests/files/valid"])
+    assert result.exit_code == 0
+    assert isinstance(_sigma_policy_module.default_policy.regex_engine, RE2RegexEngine)
+    assert not _sigma_policy_module.default_policy.allow_template_vars
+    assert not _sigma_policy_module.default_policy.allow_external_sources
+
+
+def test_check_policy_trusted():
+    """--policy trusted applies TrustedPolicy: Python regex engine."""
+    cli = CliRunner()
+    result = cli.invoke(check, ["--policy", "trusted", "tests/files/valid"])
+    assert result.exit_code == 0
+    assert isinstance(_sigma_policy_module.default_policy.regex_engine, PythonRegexEngine)
+
+
+def test_check_regex_engine_re2():
+    """--regex-engine re2 sets RE2RegexEngine on the applied policy."""
+    cli = CliRunner()
+    result = cli.invoke(check, ["--regex-engine", "re2", "tests/files/valid"])
+    assert result.exit_code == 0
+    assert isinstance(_sigma_policy_module.default_policy.regex_engine, RE2RegexEngine)
+
+
+def test_check_regex_engine_python():
+    """--regex-engine python sets PythonRegexEngine on the applied policy."""
+    cli = CliRunner()
+    result = cli.invoke(check, ["--regex-engine", "python", "tests/files/valid"])
+    assert result.exit_code == 0
+    assert isinstance(_sigma_policy_module.default_policy.regex_engine, PythonRegexEngine)
+
+
+def test_check_policy_trusted_overridden_by_regex_engine_re2():
+    """--policy trusted --regex-engine re2: RE2 engine overrides TrustedPolicy's Python engine."""
+    cli = CliRunner()
+    result = cli.invoke(check, ["--policy", "trusted", "--regex-engine", "re2", "tests/files/valid"])
+    assert result.exit_code == 0
+    assert isinstance(_sigma_policy_module.default_policy.regex_engine, RE2RegexEngine)
+
