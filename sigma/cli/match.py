@@ -50,11 +50,12 @@ class CliSigmaMatcher(SigmaMatcher):
     def __init__(self, *args: Any, ignore_logsource: bool = False, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self._ignore_logsource = ignore_logsource
+        self._rule_matchers = self.rule_matchers  # rule_matchers returns a new list on each access
         self._matcher_cache: dict[tuple[str | None, str | None, str | None], list[SigmaRuleMatcher]] = {}
 
-    def _get_matchers(self, logsource: EventLogSource) -> list[SigmaRuleMatcher]:
+    def get_matchers(self, logsource: EventLogSource) -> list[SigmaRuleMatcher]:
         if self._ignore_logsource:
-            return self._all_rule_matchers
+            return self._rule_matchers
         if isinstance(logsource, AlternativeEventLogSource):
             alternatives = logsource.all()
         else:
@@ -63,17 +64,14 @@ class CliSigmaMatcher(SigmaMatcher):
         result: dict[int, SigmaRuleMatcher] = {}  # deduplicated by identity, ordered
         for alternative in alternatives:
             key = (alternative.category, alternative.product, alternative.service)
-            if key == (None, None, None):  # Sigma log sources can't be empty, no rule matches
-                continue
             try:
                 matchers = self._matcher_cache[key]
             except KeyError:
-                matchers = super()._get_matchers(EventLogSource(*key))
+                matchers = super().get_matchers(EventLogSource(*key))
                 self._matcher_cache[key] = matchers
             for matcher in matchers:
                 result.setdefault(id(matcher), matcher)
         return list(result.values())
-
 
 def prepare_rules(
     rule_collection: SigmaCollection,
