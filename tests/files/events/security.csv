@@ -1,0 +1,4 @@
+TimeCreated,EventID,LogonType,TargetUserName,LogonId
+2024-01-01T12:00:00Z,4624,5,SYSTEM,0x3e7
+2024-01-01T12:00:01Z,4625,3,admin,007
+2024-01-01T12:00:02Z,4624,10,admin,0x1234

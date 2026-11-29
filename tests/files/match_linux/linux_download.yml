@@ -1,0 +1,11 @@
+title: Download with curl
+id: 1b4c6c7a-0e6c-4a53-9d2b-3f1c1e0a0010
+status: test
+level: high
+logsource:
+    category: process_creation
+    product: linux
+detection:
+    selection:
+        Image|endswith: '/curl'
+    condition: selection

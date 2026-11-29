@@ -1,0 +1,12 @@
+title: Failed Logon
+id: 1b4c6c7a-0e6c-4a53-9d2b-3f1c1e0a0020
+status: test
+level: medium
+logsource:
+    product: windows
+    service: security
+detection:
+    selection:
+        EventID: 4625
+        LogonId: '007'
+    condition: selection

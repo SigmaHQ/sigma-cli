@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "sigma-cli"
-version = "4.0.1"
+version = "4.1.0"
 description = "Sigma Command Line Interface (conversion, check etc.) based on pySigma"
 authors = ["Thomas Patzke <thomas@patzke.org>"]
 license = "LGPL-2.1-or-later"
@@ -24,8 +24,12 @@ packages = [
 python = "^3.11"
 click = "^8.3.1"
 prettytable = "^3.17.0"
-pysigma = ">=2.0.0,<3.0.0"
+pysigma = ">=2.2.0,<3.0.0"
 colorama = "^0.4.6"
+evtx = {version = ">=0.15", optional = true}
+
+[tool.poetry.extras]
+evtx = ["evtx"]
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^9.0.1"

@@ -1,0 +1,8 @@
+name: ECS test mapping
+priority: 10
+transformations:
+    - id: ecs_fields
+      type: field_name_mapping
+      mapping:
+          Image: process.executable
+          CommandLine: process.command_line

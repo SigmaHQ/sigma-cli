@@ -136,6 +136,55 @@ translated/
 ```
 
 
+#### Matching Events
+
+Sigma CLI can match log events directly against Sigma rules with the matching engine of pySigma,
+without conversion into a query language. This is useful for testing rules, quick assessments and
+offline analysis. It is not intended for high-volume production workloads.
+
+```
+sigma match -e <log file> [-e <log file 2> ...] [options] <rule directory or file>
+```
+
+Supported event formats (`-f`, detected from the file extension if not given):
+
+- `jsonl`: JSON Lines/NDJSON, one JSON object per line. Default for unknown extensions and standard input (`-e -`).
+- `json`: a JSON object or an array of JSON objects. Files that contain JSON Lines are detected.
+- `csv`: CSV with a header line. Integer values are converted to numbers.
+- `evtx`: Windows event log files. This requires the optional `evtx` package, installed with
+  `pip install sigma-cli[evtx]` or `pipx inject sigma-cli evtx`.
+
+Rules are only matched against events of their log source. The log source of EVTX events is
+derived from the channel and event ID, e.g. Sysmon process creation events (event ID 1) belong to
+the category `process_creation` and to the service `sysmon`. For other formats, the log source must
+be given with `--product`, `--category` and `--service`, or log sources are ignored with
+`--ignore-logsource`. Fields of EVTX events are named as in the Windows event XML (`EventID`,
+`Channel`, `Provider_Name`, `CommandLine`, ...). Nested JSON objects are flattened into dotted field
+names (`process.command_line`) unless `--no-flatten` is given.
+
+Examples:
+
+Match Sigma rules against a Sysmon event log:
+```
+sigma match -e Microsoft-Windows-Sysmon%4Operational.evtx sigma/rules/windows
+```
+
+Match ECS-formatted process creation events with field mapping by a processing pipeline and output
+the matches as JSON Lines:
+```
+sigma match -p ecs_windows --product windows --category process_creation -F jsonl -e events.jsonl sigma/rules/windows/process_creation
+```
+
+Correlation rules are supported. Events are processed in the order of the given files and their
+timestamps are taken from `--timestamp-field` or from well-known fields like `@timestamp`.
+Further options:
+
+- `-F/--output-format`: `text` (default), `json` or `jsonl`. `-o` writes the matches to a file.
+- `--fail-on-match`: exit with code 1 if any rule matched, e.g. for usage in CI pipelines.
+- `--skip-unsupported`: ignore rules that can't be used for matching instead of aborting.
+- `--skip-invalid`: skip events that can't be parsed instead of aborting.
+- `-q/--quiet`: don't print warnings and the match summary to standard error.
+
 ### Integration of Backends and Pipelines
 
 Sigma CLI automatically discovers installed pySigma backend and processing pipeline plugins.
