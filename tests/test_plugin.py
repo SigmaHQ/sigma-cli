@@ -16,7 +16,6 @@ from sigma.cli.plugin import (
     uninstall_plugin,
     upgrade_plugin,
 )
-from sigma.plugins import SigmaPlugin, SigmaPluginDirectory
 
 SPLUNK_UUID = "4af37b53-f1ec-4567-8017-2fb9315397a1"
 
@@ -279,7 +278,7 @@ def test_plugin_upgrade_installs_compatible_release(stubbed_plugin):
     cli = CliRunner()
     result = cli.invoke(upgrade_plugin, [])
     assert result.exit_code == 0
-    assert "Successfully upgrade plugin 'demo'" in result.output
+    assert "Successfully upgraded plugin 'demo'" in result.output
     assert stubbed_plugin["pip"][-1][-1] == "pysigma-backend-demo==1.0.0"
     assert stubbed_plugin["check_pysigma"] == 1
 

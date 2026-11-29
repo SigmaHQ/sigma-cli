@@ -182,13 +182,13 @@ def upgrade_plugin(compatibility_check: bool, check_pysigma: bool):
         if plugin.is_installed():
             if not compatibility_check:
                 plugin.upgrade()
-                click.echo(f"Successfully upgrade plugin '{plugin.id}'")
+                click.echo(f"Successfully upgraded plugin '{plugin.id}'")
             elif plugin.is_compatible():
                 # Install the newest release that is compatible with the installed pySigma version
                 # instead of an unpinned upgrade to the newest release, which might require
                 # another pySigma version.
                 plugin.install()
-                click.echo(f"Successfully upgrade plugin '{plugin.id}'")
+                click.echo(f"Successfully upgraded plugin '{plugin.id}'")
             else:
                 click.echo(
                     f"Plugin '{plugin.id}' not compatible with installed pySigma version"
