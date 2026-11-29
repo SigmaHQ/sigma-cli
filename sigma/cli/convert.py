@@ -702,6 +702,7 @@ def convert(
             elif isinstance(result, dict):
                 click.echo(
                     bytes(json.dumps(result, indent=json_indent) + "\n", encoding),
+                    output,
                     nl=False,
                 )
             else:
