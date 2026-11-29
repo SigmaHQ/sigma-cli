@@ -1,8 +1,10 @@
+import importlib.metadata
 import subprocess
 from uuid import uuid4
 
 import pytest
 from click.testing import CliRunner
+from packaging.version import Version
 from sigma.plugins import SigmaPlugin, SigmaPluginDirectory
 
 import sigma.cli.plugin
@@ -226,11 +228,12 @@ def test_plugin_install_force_incompatible(monkeypatch):
 def stubbed_plugin(monkeypatch):
     """
     An installed plugin with two releases on (stubbed) PyPI: 1.0.0 is compatible with the installed
-    pySigma 1.x, 2.0.0 requires pySigma 2.x. pip calls and the pySigma check are recorded.
+    pySigma major version, 2.0.0 requires the next one. pip calls and the pySigma check are recorded.
     """
+    major = Version(importlib.metadata.version("pysigma")).major
     requirements = {
-        "1.0.0": ["pysigma (>=1.0.0,<2.0.0)"],
-        "2.0.0": ["pysigma (>=2.0.0,<3.0.0)"],
+        "1.0.0": [f"pysigma (>={major}.0.0,<{major + 1}.0.0)"],
+        "2.0.0": [f"pysigma (>={major + 1}.0.0,<{major + 2}.0.0)"],
     }
 
     def fake_pypi_json(package, version=None):
