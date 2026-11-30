@@ -4,6 +4,7 @@ import os
 import pathlib
 import re
 import textwrap
+import traceback
 from typing import Optional, Sequence
 
 import click
@@ -67,6 +68,11 @@ def resolve_pipelines(pipeline_specs, target, policy) -> ProcessingPipeline:
     resolved = resolver.resolve(list(pipeline_specs), target)
     resolved.policy = policy
     return resolved
+
+
+def echo_traceback(e: BaseException):
+    """Print the traceback of an exception to stderr with control characters escaped."""
+    click.echo(escape_control_chars("".join(traceback.format_exception(e))), err=True, nl=False)
 
 
 class KeyValueParamType(click.ParamType):
@@ -182,8 +188,8 @@ def contained_output_path(output_dir: pathlib.Path, relative_path: pathlib.Path)
         or relative_path in (pathlib.Path(""), pathlib.Path("."))
     ):
         raise click.ClickException(
-            f"Refusing to write output file '{relative_path}': the path is not inside the "
-            f"output directory '{output_dir}'."
+            f"Refusing to write output file '{escape_control_chars(relative_path)}': the path is not "
+            f"inside the output directory '{escape_control_chars(output_dir)}'."
         )
     return output_dir / relative_path
 
@@ -241,7 +247,11 @@ def write_separate_files(
                 backend.convert_rule(rule, format)
         except (SigmaError, NotImplementedError) as e:
             failed_rules.append((rule, e))
-            click.echo(f"Error: Failed to convert rule {rule.source or rule.title}: {e}", err=True)
+            click.echo(
+                f"Error: Failed to convert rule {escape_control_chars(rule.source or rule.title)}: "
+                f"{escape_control_chars(e)}",
+                err=True,
+            )
 
     # Collect the finalized conversion results of all rules that are output
     for rule in rule_collection.get_output_rules():
@@ -572,7 +582,7 @@ def convert(
         )
     except SigmaPipelineNotFoundError as e:
         raise click.UsageError(
-            f"The pipeline '{e.spec}' was not found.\n"
+            f"The pipeline '{escape_control_chars(e.spec)}' was not found.\n"
             + "List all installed processing pipelines with: "
             + click.style(f"sigma list pipelines {target}", bold=True, fg="green")
             + "\n"
@@ -587,7 +597,7 @@ def convert(
         raise click.UsageError(
             textwrap.dedent(
                 f"""
-        The pipeline '{e.wrong_pipeline}' is not intended to be used with the target {target}.
+        The pipeline '{escape_control_chars(e.wrong_pipeline)}' is not intended to be used with the target {target}.
         You can list all pipelines that are intended to be used with this target with """
                 + click.style(f"sigma list pipelines {target}", bold=True, fg="green")
                 + """.
@@ -597,7 +607,9 @@ def convert(
             )
         )
     except SigmaError as e:
-        raise click.UsageError(f"Error while loading processing pipeline: {e}")
+        raise click.UsageError(
+            f"Error while loading processing pipeline: {escape_control_chars(e)}"
+        )
 
     try:
         backend: Backend = backend_class(
@@ -712,15 +724,13 @@ def convert(
     except SigmaError as e:
         if verbose:
             click.echo('Error while converting')
-            raise e
-        else:
-            raise click.ClickException("Error while converting: " + escape_control_chars(e))
+            echo_traceback(e)
+        raise click.ClickException("Error while converting: " + escape_control_chars(e))
     except NotImplementedError as e:
         if verbose:
             click.echo('Feature required for conversion of Sigma rule is not supported by backend')
-            raise e
-        else:
-            raise click.ClickException("Feature required for conversion of Sigma rule is not supported by backend: " + escape_control_chars(e))
+            echo_traceback(e)
+        raise click.ClickException("Feature required for conversion of Sigma rule is not supported by backend: " + escape_control_chars(e))
 
     if len(backend.errors) > 0:
         click.echo("\nIgnored errors:", err=True)
