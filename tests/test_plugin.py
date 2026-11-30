@@ -1,4 +1,5 @@
 import importlib.metadata
+import os
 import subprocess
 from uuid import uuid4
 
@@ -171,6 +172,24 @@ def test_plugin_uninstall(plugin_directory, pip_calls):
     assert "Successfully uninstalled" in result.output
     assert len(pip_calls) == 1
     assert pip_calls[0][-3:] == ["uninstall", "-y", "pysigma-backend-splunk"]
+
+
+@pytest.mark.parametrize(
+    "command,args",
+    [
+        (install_plugin, ["-f", "--no-check-pysigma", "splunk"]),
+        (upgrade_plugin, ["--no-check-pysigma"]),
+        (upgrade_plugin, ["--no-compatibility-check", "--no-check-pysigma"]),
+        (uninstall_plugin, ["splunk"]),
+    ],
+)
+def test_plugin_pip_ignores_modules_in_cwd(plugin_directory, planted_pip, command, args):
+    cli = CliRunner()
+    result = cli.invoke(command, args)
+    assert result.exit_code == 0
+    assert "Successfully" in result.output
+    assert not planted_pip.exists()
+    assert "PYTHONSAFEPATH" not in os.environ
 
 
 class FakePlugin:

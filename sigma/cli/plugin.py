@@ -10,7 +10,7 @@ from sigma.exceptions import SigmaPluginNotFoundError
 from prettytable import PrettyTable
 from textwrap import fill
 
-from sigma.cli.pysigma import check_pysigma as check_pysigma_command
+from sigma.cli.pysigma import check_pysigma as check_pysigma_command, pip_safe_path
 
 
 @click.group(
@@ -155,9 +155,10 @@ def install_plugin(
                 + click.style("Use '--force-install' or its shortcut '-f' to install anyway.", fg="green")
             )
 
-    for plugin_identifier, plugin in plugins:
-        plugin.install()
-        click.echo(f"Successfully installed plugin '{plugin_identifier}'")
+    with pip_safe_path():
+        for plugin_identifier, plugin in plugins:
+            plugin.install()
+            click.echo(f"Successfully installed plugin '{plugin_identifier}'")
 
     if check_pysigma:
         check_pysigma_command()
@@ -177,22 +178,23 @@ def install_plugin(
 )
 def upgrade_plugin(compatibility_check: bool, check_pysigma: bool):
     plugins_dir = SigmaPluginDirectory.default_plugin_directory()
-    for plugin_id in plugins_dir.plugins:
-        plugin = plugins_dir.get_plugin_by_uuid(uuid=plugin_id)
-        if plugin.is_installed():
-            if not compatibility_check:
-                plugin.upgrade()
-                click.echo(f"Successfully upgraded plugin '{plugin.id}'")
-            elif plugin.is_compatible():
-                # Install the newest release that is compatible with the installed pySigma version
-                # instead of an unpinned upgrade to the newest release, which might require
-                # another pySigma version.
-                plugin.install()
-                click.echo(f"Successfully upgraded plugin '{plugin.id}'")
-            else:
-                click.echo(
-                    f"Plugin '{plugin.id}' not compatible with installed pySigma version"
-                )
+    with pip_safe_path():
+        for plugin_id in plugins_dir.plugins:
+            plugin = plugins_dir.get_plugin_by_uuid(uuid=plugin_id)
+            if plugin.is_installed():
+                if not compatibility_check:
+                    plugin.upgrade()
+                    click.echo(f"Successfully upgraded plugin '{plugin.id}'")
+                elif plugin.is_compatible():
+                    # Install the newest release that is compatible with the installed pySigma version
+                    # instead of an unpinned upgrade to the newest release, which might require
+                    # another pySigma version.
+                    plugin.install()
+                    click.echo(f"Successfully upgraded plugin '{plugin.id}'")
+                else:
+                    click.echo(
+                        f"Plugin '{plugin.id}' not compatible with installed pySigma version"
+                    )
 
     if check_pysigma:
         check_pysigma_command()
@@ -202,10 +204,11 @@ def upgrade_plugin(compatibility_check: bool, check_pysigma: bool):
 @click.option("--uuid", "-u", is_flag=True, help="Uninstall plugin by UUID.")
 @click.argument("plugin-identifiers", nargs=-1)
 def uninstall_plugin(uuid: bool, plugin_identifiers: List[str]):
-    for plugin_identifier in plugin_identifiers:
-        plugin = get_plugin(uuid, plugin_identifier)
-        plugin.uninstall()
-        click.echo(f"Successfully uninstalled plugin '{plugin_identifier}'")
+    with pip_safe_path():
+        for plugin_identifier in plugin_identifiers:
+            plugin = get_plugin(uuid, plugin_identifier)
+            plugin.uninstall()
+            click.echo(f"Successfully uninstalled plugin '{plugin_identifier}'")
 
 
 # Report issue in plugin by opening the issue reporting URL in the default browser
