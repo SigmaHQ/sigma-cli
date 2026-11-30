@@ -1,6 +1,8 @@
 """Rule-derived text must not reach the terminal with raw control or escape sequences."""
 
+import os
 import platform
+import select
 import pytest
 from click.testing import CliRunner
 
@@ -266,3 +268,42 @@ def test_convert_escapes_pipeline_for_other_backend(tmp_path):
     result = invoke_tty(convert, ["-t", "text_query_test", "-p", str(pipelines), str(rule)])
     assert "is not intended to be used with the target" in result.output
     assert_escaped(result, "p\\x1b[2K.yml", f"p{ESC}[2K")
+
+
+def convert_to_terminal(args):
+    # Write the conversion result to a pseudo-terminal and return what the terminal received.
+    import pty  # not available on Windows
+
+    master, slave = pty.openpty()
+    try:
+        result = CliRunner().invoke(convert, args + ["-o", os.ttyname(slave)])
+        received = b""
+        while True:
+            ready, _, _ = select.select([master], [], [], 0.2)
+            if not ready:
+                break
+            received += os.read(master, 65536)
+    finally:
+        os.close(slave)
+        os.close(master)
+    return result, received
+
+
+@pytest.mark.skipif(platform.system() != "Linux", reason="Pseudo-terminal test requires Linux")
+def test_convert_escapes_query_on_terminal(tmp_path):
+    write_rule(tmp_path / "rule.yml", field=f'fieldA: "a{OSC_TITLE}b"\n    fieldB')
+    result, received = convert_to_terminal(["-t", "text_query_test", str(tmp_path / "rule.yml")])
+    assert result.exit_code == 0, result.output
+    assert b"\x1b" not in received
+    assert b"\x07" not in received
+    assert b"a\\x1b]0;title\\x07b" in received
+
+
+def test_convert_keeps_query_in_file(tmp_path):
+    write_rule(tmp_path / "rule.yml", field=f'fieldA: "a{OSC_TITLE}b"\n    fieldB')
+    out = tmp_path / "out.txt"
+    result = CliRunner().invoke(
+        convert, ["-t", "text_query_test", "-o", str(out), str(tmp_path / "rule.yml")]
+    )
+    assert result.exit_code == 0, result.output
+    assert "a\x1b]0;title\x07b" in out.read_text()

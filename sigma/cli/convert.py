@@ -678,6 +678,16 @@ def convert(
         else:
             # Original behavior: convert entire collection and write to single output
             result = backend.convert(rule_collection, format, correlation_method)
+            if output.isatty():
+                # Queries can contain values from the rules. Show control characters in them
+                # escaped on a terminal; files and pipes get the unchanged query.
+                if isinstance(result, str):
+                    result = escape_control_chars(result)
+                elif isinstance(result, list):
+                    result = [
+                        escape_control_chars(item) if isinstance(item, str) else item
+                        for item in result
+                    ]
             if isinstance(result, str):  # String result
                 click.echo(bytes(result + "\n", encoding), output, nl=False)
             elif isinstance(result, bytes):  # Bytes result: only allow to write it to file.
