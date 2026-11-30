@@ -28,6 +28,26 @@ def escape_control_chars(value) -> str:
     )
 
 
+def contained_rule_files(directory: Path, rule_paths) -> list[Path]:
+    """
+    Keep only the files found below *directory* that are regular files and stay inside it once
+    symbolic links are resolved. Links that point elsewhere and special files (devices, FIFOs)
+    are skipped with a notice, so loading a directory only reads files from that directory.
+    """
+    base = directory.resolve()
+    contained = []
+    for rule_path in rule_paths:
+        if rule_path.is_file() and rule_path.resolve().is_relative_to(base):
+            contained.append(rule_path)
+        else:
+            click.echo(
+                f"Skipping {escape_control_chars(rule_path)}: "
+                + f"not a regular file inside {escape_control_chars(directory)}",
+                err=True,
+            )
+    return contained
+
+
 def load_rules(input, file_pattern, policy: "SigmaPolicy | None" = None):
     """
     Load Sigma rules from files or stdin.
@@ -53,6 +73,8 @@ def load_rules(input, file_pattern, policy: "SigmaPolicy | None" = None):
                     [path],
                     recursion_pattern="**/" + file_pattern,
                 )
+                if Path(path).is_dir():
+                    rule_paths = contained_rule_files(Path(path), rule_paths)
                 with click.progressbar(
                     list(rule_paths), label="Parsing Sigma rules", file=stderr
                 ) as progress_rule_paths:
