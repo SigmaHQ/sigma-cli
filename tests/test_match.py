@@ -150,7 +150,9 @@ def test_match_jsonl_no_flatten():
         ]
     )
     assert result.exit_code == 0, result.output
-    assert "Download with curl" not in result.stdout
+    # pySigma >= 2.3.0 resolves dotted field names in nested objects, so the rule also matches
+    # without flattening.
+    assert "Download with curl" in result.stdout
 
 
 def test_match_keyword_raw_line():
