@@ -836,14 +836,14 @@ diagrams = ["jinja2", "railroad-diagrams"]
 
 [[package]]
 name = "pysigma"
-version = "2.2.0"
+version = "2.3.0"
 description = "Sigma rule processing and conversion tools"
 optional = false
 python-versions = "<4.0,>=3.11"
 groups = ["main"]
 files = [
-    {file = "pysigma-2.2.0-py3-none-any.whl", hash = "sha256:00af2fa3ba9d2a3de26b2cddf279cf6c0c5acbee72755773681168347d15672c"},
-    {file = "pysigma-2.2.0.tar.gz", hash = "sha256:a17d88da6589473cca1d88009833935d078d2307545c14ab92747ee14ac67d60"},
+    {file = "pysigma-2.3.0-py3-none-any.whl", hash = "sha256:7e9e2617fb3e8519aaef46dd228e2fb7a30bfe9d05f354fdbdc8b8712c074ad2"},
+    {file = "pysigma-2.3.0.tar.gz", hash = "sha256:b7235336408cbfb21300076c6fa2c67e189e81782e8aebe9ce23c2028f749879"},
 ]
 
 [package.dependencies]
@@ -1081,4 +1081,4 @@ evtx = ["evtx"]
 [metadata]
 lock-version = "2.1"
 python-versions = "^3.11"
-content-hash = "4b797314064bd18364f4ae2fcef7bcf07aff11ceb92983e3c6c87f7217f561c2"
+content-hash = "f527ab166890c8a426ff6f95388184e43cb3841879a04e2d0b750252417d5354"
