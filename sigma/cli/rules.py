@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import traceback
 from pathlib import Path
 from sys import stderr
 from typing import TYPE_CHECKING
@@ -26,6 +27,11 @@ def escape_control_chars(value) -> str:
     return _CONTROL_CHARS.sub(
         lambda m: _NAMED_ESCAPES.get(m.group(), f"\\x{ord(m.group()):02x}"), str(value)
     )
+
+
+def echo_traceback(e: BaseException):
+    """Print the traceback of an exception to stderr with control characters escaped."""
+    click.echo(escape_control_chars("".join(traceback.format_exception(e))), err=True, nl=False)
 
 
 def load_rules(input, file_pattern, policy: "SigmaPolicy | None" = None):

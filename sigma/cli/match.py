@@ -38,7 +38,7 @@ from sigma.cli.events import (
     readers,
 )
 from sigma.cli.pysigma import build_sigma_policy
-from sigma.cli.rules import check_rule_errors, escape_control_chars, load_rules
+from sigma.cli.rules import check_rule_errors, echo_traceback, escape_control_chars, load_rules
 
 
 class CliSigmaMatcher(SigmaMatcher):
@@ -562,7 +562,7 @@ def match(
         )
     except (SigmaError, NotImplementedError, ValueError) as e:
         if verbose:
-            raise
+            echo_traceback(e)
         raise click.ClickException("Error while preparing rules for matching: " + escape_control_chars(e))
 
     writer = MatchWriter(output, output_format, color=None if output_format == "text" else False)

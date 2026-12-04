@@ -4,12 +4,11 @@ import os
 import pathlib
 import re
 import textwrap
-import traceback
 from typing import Optional, Sequence
 
 import click
 
-from sigma.cli.rules import escape_control_chars, load_rules, check_rule_errors
+from sigma.cli.rules import echo_traceback, escape_control_chars, load_rules, check_rule_errors
 from sigma.collection import SigmaCollection
 from sigma.correlations import SigmaCorrelationRule
 from sigma.conversion.base import Backend
@@ -68,11 +67,6 @@ def resolve_pipelines(pipeline_specs, target, policy) -> ProcessingPipeline:
     resolved = resolver.resolve(list(pipeline_specs), target)
     resolved.policy = policy
     return resolved
-
-
-def echo_traceback(e: BaseException):
-    """Print the traceback of an exception to stderr with control characters escaped."""
-    click.echo(escape_control_chars("".join(traceback.format_exception(e))), err=True, nl=False)
 
 
 class KeyValueParamType(click.ParamType):
