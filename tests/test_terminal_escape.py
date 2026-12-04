@@ -178,13 +178,15 @@ def test_convert_output_dir_escapes_failed_rule(tmp_path):
 def test_convert_output_dir_escapes_refused_path(tmp_path):
     rules = tmp_path / "rules" / f"dir{ESC}[2K"
     rules.mkdir(parents=True)
-    write_rule(rules / "...yml")
+    write_rule(rules / "rule.yml")
     result = invoke_tty(
         convert,
         [
             "-t", "text_query_test",
             "-od", str(tmp_path / "out"),
-            "-ot", "{path}/{stem}",
+            # The ".." component is refused on every Python version. A rule file named "...yml"
+            # is not suitable: since Python 3.14 its stem is "...yml" instead of "..".
+            "-ot", "{path}/../{stem}",
             str(tmp_path / "rules"),
         ],
     )
