@@ -309,3 +309,47 @@ def test_plugin_upgrade_without_compatibility_check(stubbed_plugin):
     assert "--upgrade" in stubbed_plugin["pip"][-1]
     assert stubbed_plugin["pip"][-1][-1] == "pysigma-backend-demo"
     assert stubbed_plugin["check_pysigma"] == 0
+
+
+MALICIOUS = "Evil \x1b]0;PWNED\x07 \x1b[31mred\x9b31m bell\x07 end ü 日本語"
+
+
+@pytest.fixture
+def malicious_plugin_directory(monkeypatch):
+    entry = _plugin_entry("evil\x1b]0;PWNED\x07id", "backend", "stable", MALICIOUS)
+    entry["package"] = "pysigma-evil\x1b[31m"
+    entry["project-url"] = "https://example.com/\x1b]0;PWNED\x07"
+    entry["report-issue-url"] = "https://example.com/\x9b31m\x07"
+    directory = SigmaPluginDirectory.from_dict({"plugins": {SPLUNK_UUID: entry}})
+    monkeypatch.setattr(SigmaPluginDirectory, "default_plugin_directory", lambda: directory)
+    monkeypatch.setattr(SigmaPlugin, "find_compatible_version", lambda self: "1.2.3")
+    return directory
+
+
+def assert_no_control_chars(output):
+    for char in ("\x1b", "\x07", "\x9b", "\x9d"):
+        assert char not in output
+    assert "\\x1b]0;PWNED\\x07" in output
+
+
+def test_plugin_list_escapes_directory_data(malicious_plugin_directory):
+    result = CliRunner().invoke(list_plugins)
+    assert result.exit_code == 0, result.output
+    assert_no_control_chars(result.output)
+    assert "\\x9b31m" in result.output
+    assert "ü 日本語" in result.output
+
+
+def test_plugin_show_escapes_directory_data(malicious_plugin_directory):
+    result = CliRunner().invoke(plugin_group, ["show", "-u", SPLUNK_UUID])
+    assert result.exit_code == 0, result.output
+    assert_no_control_chars(result.output)
+    for escaped in ("\\x1b[31m", "\\x9b31m", "pysigma-evil"):
+        assert escaped in result.output
+    assert "ü 日本語" in result.output
+
+
+def test_plugin_not_found_error_escapes_identifier(plugin_directory):
+    result = CliRunner().invoke(plugin_group, ["show", "nope\x1b]0;PWNED\x07"])
+    assert result.exit_code != 0
+    assert_no_control_chars(result.output)

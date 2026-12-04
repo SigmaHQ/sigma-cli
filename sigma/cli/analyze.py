@@ -20,6 +20,19 @@ def analyze_group():
     pass
 
 
+def load_checked_rules(input, file_pattern):
+    """
+    Load rules and stop on errors. Errors are reported with control characters escaped instead of
+    leaving the command with a traceback that contains text from the rule files.
+    """
+    try:
+        rules = load_rules(input, file_pattern)
+    except SigmaError as e:
+        raise click.ClickException("Error while loading rules: " + escape_control_chars(e))
+    check_rule_errors(rules)
+    return rules
+
+
 @analyze_group.command(
     name="attack",
     help="Create MITRE™️ ATT&CK heatmaps from Sigma rule set. Score functions are: "
@@ -120,8 +133,7 @@ def analyze_attack(
         mitre_attack_version,
     )
 
-    rules = load_rules(input, file_pattern)
-    check_rule_errors(rules)
+    rules = load_checked_rules(input, file_pattern)
     score_function = score_functions[function][0]
     scores = calculate_attack_scores(rules, score_function, not subtechniques,min_sigmalevel=min_sigmalevel,min_sigmastatus=min_sigmastatus,)
     layer_techniques = [
@@ -192,8 +204,7 @@ def analyze_logsource(
     output,
     input,
 ):
-    rules = load_rules(input, file_pattern)
-    check_rule_errors(rules)
+    rules = load_checked_rules(input, file_pattern)
     stats = create_logsourcestats(rules)
 
     # Extract column header
@@ -290,8 +301,7 @@ def analyze_fields(file_pattern, target, pipeline, pipeline_check, group, enable
         )
     
     # Load rules
-    rules = load_rules(input, file_pattern)
-    check_rule_errors(rules)
+    rules = load_checked_rules(input, file_pattern)
     
     # Resolve pipelines
     try:
@@ -301,7 +311,7 @@ def analyze_fields(file_pattern, target, pipeline, pipeline_check, group, enable
         )
     except SigmaPipelineNotFoundError as e:
         raise click.UsageError(
-            f"The pipeline '{e.spec}' was not found.\n"
+            f"The pipeline '{escape_control_chars(e.spec)}' was not found.\n"
             + "List all installed processing pipelines with: "
             + click.style(f"sigma list pipelines {target}", bold=True, fg="green")
             + "\n"
@@ -313,7 +323,9 @@ def analyze_fields(file_pattern, target, pipeline, pipeline_check, group, enable
             + "Pipelines not listed here are treated as file names."
         )
     except SigmaError as e:
-        raise click.UsageError(f"Error while loading processing pipeline: {e}")
+        raise click.UsageError(
+            f"Error while loading processing pipeline: {escape_control_chars(e)}"
+        )
 
     # Initialize backend
     backend_class = backends[target]

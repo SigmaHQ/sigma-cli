@@ -210,3 +210,16 @@ def test_update_cache_rejects_unknown_dataset(monkeypatch, tmp_path):
 
     assert result.exit_code != 0
     assert "unknown dataset 'unknown'" in result.output
+
+def test_update_cache_escapes_error_text(monkeypatch, tmp_path):
+    attack_dataset, _ = install_fake_sigma_data(monkeypatch, tmp_path)
+
+    def fail():
+        raise RuntimeError("HTTP Error 500: x\x1b]0;title\x07")
+
+    attack_dataset.clear_cache = fail
+    result = CliRunner().invoke(pysigma_group, ["update-cache", "-y"], color=True)
+    assert "Error updating cache" in result.output
+    assert "\x1b]0;" not in result.output
+    assert "\x07" not in result.output
+    assert "x\\x1b]0;title\\x07" in result.output

@@ -185,7 +185,7 @@ def load_and_check_rules(input, file_pattern, rule_errors, cond_errors, junit_re
         if first_error:
             click.echo("=== Sigma Rule Errors ===")
             first_error = False
-        click.echo(error)
+        click.echo(escape_control_chars(error))
         rule_errors.update((error.__class__.__name__,))
         if junit_results is not None:
             error_type = error.__class__.__name__
@@ -382,7 +382,7 @@ def check(
             )
             cond_error_table.add_rows(
                 [
-                    (count, fill(error, width=60))
+                    (count, fill(escape_control_chars(error), width=60))
                     for error, count in sorted(
                         cond_errors.items(), key=lambda item: item[1], reverse=True
                     )

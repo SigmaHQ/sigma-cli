@@ -12,6 +12,7 @@ import sigma.policy as _sigma_policy_module
 from sigma.policy import SigmaPolicy, default_policy
 from sigma.policy.profiles import SafePolicy, TrustedPolicy
 from sigma.policy.regex_engine import PythonRegexEngine, RE2RegexEngine
+from sigma.cli.rules import escape_control_chars
 
 
 @contextmanager
@@ -213,7 +214,7 @@ def list_cache_command():
         click.echo(click.style("Error: Unable to import pySigma data modules.", fg="red"))
         click.echo("Make sure pySigma is installed correctly.")
     except Exception as e:
-        click.echo(click.style(f"Error accessing cache: {str(e)}", fg="red"))
+        click.echo(click.style(f"Error accessing cache: {escape_control_chars(e)}", fg="red"))
 
 
 @pysigma_group.command(
@@ -280,7 +281,7 @@ def clear_cache_command(yes):
         click.echo(click.style("Error: Unable to import pySigma data modules.", fg="red"))
         click.echo("Make sure pySigma is installed correctly.")
     except Exception as e:
-        click.echo(click.style(f"Error clearing cache: {str(e)}", fg="red"))
+        click.echo(click.style(f"Error clearing cache: {escape_control_chars(e)}", fg="red"))
 
 
 @pysigma_group.command(
@@ -378,4 +379,4 @@ def update_cache_command(yes, urls):
     except click.ClickException:
         raise
     except Exception as e:
-        click.echo(click.style(f"Error updating cache: {str(e)}", fg="red"))
+        click.echo(click.style(f"Error updating cache: {escape_control_chars(e)}", fg="red"))

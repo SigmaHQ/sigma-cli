@@ -712,3 +712,24 @@ detection:
 """
     )
     assert detection_fields(collection.rules[0]) == ["Image", "CommandLine", "ParentImage"]
+
+
+def test_match_verbose_error_traceback_escapes_control_chars(monkeypatch, tmp_path):
+    """The traceback printed by --verbose must not pass through terminal escape sequences."""
+    events = tmp_path / "events.jsonl"
+    events.write_text(json.dumps({"Image": "/usr/bin/curl"}) + "\n")
+
+    def failing_matcher(*args, **kwargs):
+        raise ValueError("bad value \x1b]0;PWNED\x07 \x9b31m")
+
+    monkeypatch.setattr("sigma.cli.match.CliSigmaMatcher", failing_matcher)
+    result = invoke(
+        ["--verbose", "--product", "linux", "-e", str(events), "tests/files/match_linux"]
+    )
+    assert result.exit_code != 0
+    output = result.stdout + result.stderr
+    assert "ValueError" in output
+    assert "\x1b" not in output
+    assert "\x07" not in output
+    assert "\x9b" not in output
+    assert "\\x1b]0;PWNED\\x07" in output
