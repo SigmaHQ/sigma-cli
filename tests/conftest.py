@@ -1,3 +1,4 @@
+import subprocess
 import tempfile
 from pathlib import Path
 
@@ -40,3 +41,26 @@ def pytest_configure(config):
         module.set_cache_dir(str(Path(cache_dir.name) / name))
         config.add_cleanup(module._get_cache().close)
         module.set_url(str(MITRE_FILES / f"{name}.json"))
+
+
+@pytest.fixture
+def planted_pip(monkeypatch, tmp_path):
+    """Run sigma from a directory that contains a pip.py and replace the pip command line of
+    pip child processes with a harmless ``pip --version``, keeping the interpreter, its options
+    and its environment. Returns the file that the planted pip.py creates when it is imported
+    instead of the installed pip.
+    """
+    monkeypatch.delenv("PYTHONSAFEPATH", raising=False)
+    monkeypatch.chdir(tmp_path)
+    marker = tmp_path / "planted_pip_imported"
+    (tmp_path / "pip.py").write_text(f"open({str(marker)!r}, 'w').close()\n")
+    run = subprocess.run
+
+    def run_pip_version(args, *posargs, **kwargs):
+        module = args.index("-m")
+        run(args[: module + 2] + ["--version"], capture_output=True)
+        return subprocess.CompletedProcess(args, 0)
+
+    monkeypatch.setattr(subprocess, "run", run_pip_version)
+    monkeypatch.setattr(subprocess, "check_call", run_pip_version)
+    return marker

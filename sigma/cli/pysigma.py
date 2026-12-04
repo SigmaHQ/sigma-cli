@@ -7,11 +7,32 @@ import click
 from packaging.specifiers import SpecifierSet
 from prettytable import PrettyTable
 import dataclasses
+from contextlib import contextmanager
 import sigma.policy as _sigma_policy_module
 from sigma.policy import SigmaPolicy, default_policy
 from sigma.policy.profiles import SafePolicy, TrustedPolicy
 from sigma.policy.regex_engine import PythonRegexEngine, RE2RegexEngine
 from sigma.cli.rules import escape_control_chars
+
+
+@contextmanager
+def pip_safe_path():
+    """Keep the current working directory off the module search path of pip child processes.
+
+    pip is run as ``python -m pip``, which puts the current working directory first on the
+    module search path of the child interpreter. A pip.py or a module pip imports that happens
+    to lie in the directory sigma is run from would be loaded instead of the installed one.
+    PYTHONSAFEPATH is inherited by the child processes and disables this.
+    """
+    previous = os.environ.get("PYTHONSAFEPATH")
+    os.environ["PYTHONSAFEPATH"] = "1"
+    try:
+        yield
+    finally:
+        if previous is None:
+            del os.environ["PYTHONSAFEPATH"]
+        else:
+            os.environ["PYTHONSAFEPATH"] = previous
 
 
 def get_cache_datasets():
@@ -135,18 +156,19 @@ def check_pysigma(quiet=False):
         click.echo("✅ Reinstall pySigma to match the pySigma version required by the CLI. This can break the functionality of the backend!")
         click.echo("❌ Ignore this warning and continue using the CLI. This can lead to unexpected behaviour or break other plugins that rely on current features.")
         if click.confirm("Do you want to reinstall pySigma now?"):
-            subprocess.run(
-                [
-                    sys.executable,
-                    "-m",
-                    "pip",
-                    "install",
-                    "--quiet",
-                    "--upgrade",
-                    "--force-reinstall",
-                    get_pysigma_requirement(),
-                ]
-            )
+            with pip_safe_path():
+                subprocess.run(
+                    [
+                        sys.executable,
+                        "-m",
+                        "pip",
+                        "install",
+                        "--quiet",
+                        "--upgrade",
+                        "--force-reinstall",
+                        get_pysigma_requirement(),
+                    ]
+                )
             click.echo("pySigma successfully reinstalled")
         else:
             click.echo("Incompatible pySigma version was keeped. You can rerun the check with: " + click.style("sigma pysigma check-version", fg="green"))

@@ -1,7 +1,9 @@
 import importlib
+import os
 import re
 import sys
 import types
+import sigma.cli.pysigma
 from sigma.cli.pysigma import pysigma_group, check_pysigma_version
 from click.testing import CliRunner
 import pytest
@@ -34,6 +36,14 @@ def test_check_pysigma():
     cli = CliRunner()
     result = cli.invoke(pysigma_group, ["check-version"])
     assert "pySigma version is compatible with sigma-cli" in result.output
+
+def test_check_pysigma_reinstall_ignores_modules_in_cwd(monkeypatch, planted_pip):
+    monkeypatch.setattr(sigma.cli.pysigma, "check_pysigma_version", lambda: False)
+    cli = CliRunner()
+    result = cli.invoke(pysigma_group, ["check-version"], input="y\n")
+    assert "pySigma successfully reinstalled" in result.output
+    assert not planted_pip.exists()
+    assert "PYTHONSAFEPATH" not in os.environ
 
 @pytest.mark.skip(reason="This test is not working")
 def test_check_pysigma_incompatible(monkeypatch):
