@@ -185,6 +185,21 @@ Further options:
 - `--skip-invalid`: skip events that can't be parsed instead of aborting.
 - `-q/--quiet`: don't print warnings and the match summary to standard error.
 
+#### ATT&CK Heatmaps
+
+`sigma analyze attack` writes a MITRE ATT&CK Navigator layer as JSON. With `--svg`, an SVG
+heatmap is written next to it (same path with a `.svg` suffix):
+
+```
+sigma analyze attack count --svg coverage.json sigma/rules
+```
+
+This writes `coverage.json` and `coverage.svg`. SVG rendering requires the optional
+`mitreattack-python` package, installed with `pip install sigma-cli[svg]` or
+`pipx inject sigma-cli mitreattack-python`. The MITRE ATT&CK STIX bundle used to lay out the
+matrix is downloaded once and cached. Pass `--attack-data <enterprise-attack.json>` to use a
+local copy instead.
+
 ### Integration of Backends and Pipelines
 
 Sigma CLI automatically discovers installed pySigma backend and processing pipeline plugins.
