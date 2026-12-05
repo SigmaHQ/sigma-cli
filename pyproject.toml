@@ -27,9 +27,11 @@ prettytable = "^3.17.0"
 pysigma = ">=2.3.0,<3.0.0"
 colorama = "^0.4.6"
 evtx = {version = ">=0.15", optional = true}
+mitreattack-python = {version = ">=6.4.1,<7.0.0", optional = true}
 
 [tool.poetry.extras]
 evtx = ["evtx"]
+svg = ["mitreattack-python"]
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^9.0.1"
