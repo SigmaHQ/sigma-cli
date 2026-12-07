@@ -28,9 +28,27 @@ def load_checked_rules(input, file_pattern):
     try:
         rules = load_rules(input, file_pattern)
     except SigmaError as e:
-        raise click.ClickException("Error while loading rules: " + escape_control_chars(e))
+        raise click.ClickException(
+            "Error while loading rules: " + escape_control_chars(e)
+        )
     check_rule_errors(rules)
     return rules
+
+
+def svg_output_path(output) -> pathlib.Path:
+    """Derive the SVG path from the JSON output path of ``sigma analyze attack``."""
+    name = getattr(output, "name", None)
+    if not name or str(name) == "-" or str(name).startswith("<"):
+        raise click.UsageError(
+            "--svg requires the JSON output to be written to a file, not to standard output."
+        )
+    json_path = pathlib.Path(name)
+    svg_path = json_path.with_suffix(".svg")
+    if svg_path == json_path:
+        raise click.UsageError(
+            "--svg would overwrite the JSON output. Choose an output path without a .svg suffix."
+        )
+    return svg_path
 
 
 @analyze_group.command(
@@ -93,6 +111,21 @@ def load_checked_rules(input, file_pattern):
     show_default=True,
     help="Minimum score. All scores below are not explicitly colored.",
 )
+@click.option(
+    "--svg",
+    is_flag=True,
+    default=False,
+    help="Also write the heatmap as an SVG file next to the JSON output (same path with a "
+    ".svg suffix). Requires the optional 'mitreattack-python' package "
+    "(pip install sigma-cli[svg]).",
+)
+@click.option(
+    "--attack-data",
+    type=click.Path(exists=True, dir_okay=False, path_type=pathlib.Path),
+    default=None,
+    help="Local MITRE ATT&CK STIX bundle used to render the SVG. Downloaded and cached on "
+    "first use if omitted. Requires --svg.",
+)
 @click.argument(
     "function",
     type=click.Choice(score_functions.keys()),
@@ -116,10 +149,15 @@ def analyze_attack(
     min_color,
     max_score,
     min_score,
+    svg,
+    attack_data,
     function,
     output,
     input,
 ):
+    svg_path = svg_output_path(output) if svg else None
+    if attack_data is not None and not svg:
+        raise click.UsageError("--attack-data can only be used together with --svg.")
     try:
         min_sigmalevel = SigmaLevel[min_level.upper()]
     except:
@@ -135,7 +173,13 @@ def analyze_attack(
 
     rules = load_checked_rules(input, file_pattern)
     score_function = score_functions[function][0]
-    scores = calculate_attack_scores(rules, score_function, not subtechniques,min_sigmalevel=min_sigmalevel,min_sigmastatus=min_sigmastatus,)
+    scores = calculate_attack_scores(
+        rules,
+        score_function,
+        not subtechniques,
+        min_sigmalevel=min_sigmalevel,
+        min_sigmastatus=min_sigmastatus,
+    )
     layer_techniques = [
         {
             "techniqueID": technique,
@@ -166,11 +210,29 @@ def analyze_attack(
                 max_color,
             ],
             "minValue": min_score,
-            "maxValue": max_score if max_score is not None else (max(scores.values()) if scores else 0),
+            "maxValue": max_score
+            if max_score is not None
+            else (max(scores.values()) if scores else 0),
         },
         "techniques": layer_techniques,
     }
     json.dump(layer, output, indent=2)
+
+    if svg_path is not None:
+        from sigma.analyze.attack_svg import AttackSvgError, render_attack_svg
+
+        try:
+            render_attack_svg(
+                layer,
+                svg_path,
+                attack_data=attack_data,
+                on_download=lambda url: click.echo(
+                    f"Downloading MITRE ATT&CK data from {url} ...", err=True
+                ),
+            )
+        except AttackSvgError as e:
+            raise click.ClickException(escape_control_chars(e))
+
 
 @analyze_group.command(name="logsource", help="Create stats about logsources.")
 @click.option(
@@ -212,7 +274,8 @@ def analyze_logsource(
 
     # Prepare rows
     rows = [
-        [escape_control_chars(key)] + list(value.values()) for key, value in stats.items()
+        [escape_control_chars(key)] + list(value.values())
+        for key, value in stats.items()
     ]
     sort_index = headers.index(sort_by)
     rows.sort(key=lambda x: x[sort_index], reverse=True)
@@ -284,28 +347,39 @@ def analyze_logsource(
     required=True,
     type=click.Path(exists=True, allow_dash=True, path_type=pathlib.Path),
 )
-def analyze_fields(file_pattern, target, pipeline, pipeline_check, group, enable_template_vars, template_vars_path, input):
+def analyze_fields(
+    file_pattern,
+    target,
+    pipeline,
+    pipeline_check,
+    group,
+    enable_template_vars,
+    template_vars_path,
+    input,
+):
     """Extract field names from Sigma rule sets.
-    
+
     This command extracts and outputs all unique field names present in the given
     Sigma rule collection, formatted for the specified target backend.
     """
     # Load plugins and get available backends
     plugins = InstalledSigmaPlugins.autodiscover()
     backends = plugins.backends
-    
+
     if target not in backends:
         available_targets = ", ".join(sorted(backends.keys()))
         raise click.ClickException(
             f"Unknown target '{target}'. Available targets are: {available_targets}"
         )
-    
+
     # Load rules
     rules = load_checked_rules(input, file_pattern)
-    
+
     # Resolve pipelines
     try:
-        policy = build_sigma_policy(None, None, enable_template_vars, template_vars_path, False)
+        policy = build_sigma_policy(
+            None, None, enable_template_vars, template_vars_path, False
+        )
         processing_pipeline = resolve_pipelines(
             pipeline, target if pipeline_check else None, policy
         )
@@ -335,11 +409,13 @@ def analyze_fields(file_pattern, target, pipeline, pipeline_check, group, enable
             collect_errors=True,
         )
     except Exception as e:
-        raise click.ClickException(f"Failed to initialize backend '{target}': {escape_control_chars(e)}")
-    
+        raise click.ClickException(
+            f"Failed to initialize backend '{target}': {escape_control_chars(e)}"
+        )
+
     # Extract fields
     all_fields, errors = extract_fields_from_collection(rules, backend, group)
-    
+
     # Handle errors
     if errors:
         click.echo("Warnings during field extraction:", err=True)
@@ -361,4 +437,6 @@ def analyze_fields(file_pattern, target, pipeline, pipeline_check, group, enable
         click.echo(table)
     else:
         # Output fields sorted
-        click.echo("\n".join(escape_control_chars(field) for field in sorted(all_fields)))
+        click.echo(
+            "\n".join(escape_control_chars(field) for field in sorted(all_fields))
+        )

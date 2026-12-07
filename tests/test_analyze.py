@@ -1,6 +1,13 @@
+import re
+
 import pytest
 from click.testing import CliRunner
-from sigma.cli.analyze import analyze_group, analyze_attack, analyze_logsource, analyze_fields
+from sigma.cli.analyze import (
+    analyze_group,
+    analyze_attack,
+    analyze_logsource,
+    analyze_fields,
+)
 from sigma.rule import (
     SigmaRule,
     SigmaLogSource,
@@ -35,6 +42,7 @@ def test_attack_help():
     assert result.exit_code == 0
     for func in score_functions.keys():
         assert func in result.stdout
+    assert "--svg" in result.stdout
     assert len(result.stdout.split()) > 8
 
 
@@ -89,9 +97,7 @@ def test_attack_generate_min_color():
 
 def test_attack_generate_no_attack_tags():
     cli = CliRunner()
-    result = cli.invoke(
-        analyze_attack, ["max", "-", "tests/files/noattack"]
-    )
+    result = cli.invoke(analyze_attack, ["max", "-", "tests/files/noattack"])
     assert result.exit_code == 0
     assert '"maxValue": 0' in result.stdout
     assert '"techniques": []' in result.stdout
@@ -116,18 +122,74 @@ def test_attack_generate_no_subtechniques():
     assert 'T1505"' in result.stdout
     assert "persistence" in result.stdout
 
+
 def test_attack_invalid_rule():
     cli = CliRunner()
-    result = cli.invoke(analyze_attack, ["max", "-", "tests/files/sigma_rule_without_condition.yml"])
+    result = cli.invoke(
+        analyze_attack, ["max", "-", "tests/files/sigma_rule_without_condition.yml"]
+    )
     assert result.exit_code != 0
     assert "at least one condition" in result.stderr
+
+
+def test_attack_generate_svg(tmp_path):
+    pytest.importorskip("mitreattack.navlayers.exporters.to_svg")
+
+    output = tmp_path / "attack.json"
+    result = CliRunner().invoke(
+        analyze_attack,
+        [
+            "--svg",
+            "--attack-data",
+            "tests/files/mitre/attack-matrix.json",
+            "--no-subtechniques",
+            "max",
+            str(output),
+            "tests/files/valid",
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    svg_path = output.with_suffix(".svg")
+    assert svg_path.is_file()
+    svg = svg_path.read_text()
+    assert svg.startswith("<?xml")
+    assert re.search(r'<rect[^>]*style="fill: rgb\(255, 0, 0\)"[^>]*class="T1505"', svg)
+
+
+def test_attack_svg_requires_file_output():
+    result = CliRunner().invoke(
+        analyze_attack, ["--svg", "max", "-", "tests/files/valid"]
+    )
+    assert result.exit_code != 0
+    assert "standard output" in result.stderr
+
+
+def test_attack_data_requires_svg(tmp_path):
+    result = CliRunner().invoke(
+        analyze_attack,
+        [
+            "--attack-data",
+            "tests/files/mitre/attack-matrix.json",
+            "max",
+            str(tmp_path / "attack.json"),
+            "tests/files/valid",
+        ],
+    )
+    assert result.exit_code != 0
+    assert "--svg" in result.stderr
 
 
 @pytest.fixture
 def sigma_rules():
     logsource = SigmaLogSource(category="test")
     detections = SigmaDetections(
-        {"test": SigmaDetection([SigmaDetectionItem("field", [], [SigmaString("value")])])}, ["test"]
+        {
+            "test": SigmaDetection(
+                [SigmaDetectionItem("field", [], [SigmaString("value")])]
+            )
+        },
+        ["test"],
     )
     return [
         SigmaRule(
@@ -220,12 +282,15 @@ def test_logsource_get_rulelevel_mapping(sigma_rules):
 def test_logsource_create_logsourcestats(sigma_rules):
     ret = create_logsourcestats(sigma_rules)
 
-    assert 'test' in ret
-    assert ret['test'].get("Overall") == len(sigma_rules)
+    assert "test" in ret
+    assert ret["test"].get("Overall") == len(sigma_rules)
+
 
 def test_logsource_invalid_rule():
     cli = CliRunner()
-    result = cli.invoke(analyze_logsource, ["-", "tests/files/sigma_rule_without_condition.yml"])
+    result = cli.invoke(
+        analyze_logsource, ["-", "tests/files/sigma_rule_without_condition.yml"]
+    )
     assert result.exit_code != 0
     assert "at least one condition" in result.stderr
 
@@ -239,7 +304,9 @@ def test_fields_help():
 
 def test_fields_extract():
     cli = CliRunner()
-    result = cli.invoke(analyze_fields, ["-t", "text_query_test", "-", "tests/files/valid"])
+    result = cli.invoke(
+        analyze_fields, ["-t", "text_query_test", "-", "tests/files/valid"]
+    )
     assert result.exit_code == 0
     # Should have extracted at least some fields
     assert len(result.stdout.split()) > 0
@@ -247,27 +314,48 @@ def test_fields_extract():
 
 def test_fields_extract_correlation_rule():
     cli = CliRunner()
-    result = cli.invoke(analyze_fields, ["-t", "text_query_test", "-", "tests/files/sigma_correlation_rules.yml"])
+    result = cli.invoke(
+        analyze_fields,
+        ["-t", "text_query_test", "-", "tests/files/sigma_correlation_rules.yml"],
+    )
     assert result.exit_code == 0
     assert len(result.stdout.split()) > 0
 
 
 def test_fields_extract_with_pipelines():
     cli = CliRunner()
-    result = cli.invoke(analyze_fields, ["-t", "text_query_test", "-p", "tests/files/custom_pipeline.yml", "-p", "dummy_test", "-", "tests/files/valid"])
+    result = cli.invoke(
+        analyze_fields,
+        [
+            "-t",
+            "text_query_test",
+            "-p",
+            "tests/files/custom_pipeline.yml",
+            "-p",
+            "dummy_test",
+            "-",
+            "tests/files/valid",
+        ],
+    )
     assert result.exit_code == 0
     assert len(result.stdout.split()) > 0
 
 
 def test_fields_invalid_rule():
     cli = CliRunner()
-    result = cli.invoke(analyze_fields, ["-t", "text_query_test", "-", "tests/files/sigma_rule_without_condition.yml"])
+    result = cli.invoke(
+        analyze_fields,
+        ["-t", "text_query_test", "-", "tests/files/sigma_rule_without_condition.yml"],
+    )
     assert result.exit_code != 0
     assert "at least one condition" in result.stderr
 
+
 def test_fields_grouped_extract():
     cli = CliRunner()
-    result = cli.invoke(analyze_fields, ["-t", "text_query_test", "--group", "-", "tests/files/valid"])
+    result = cli.invoke(
+        analyze_fields, ["-t", "text_query_test", "--group", "-", "tests/files/valid"]
+    )
     assert result.exit_code == 0
     # Should have extracted at least some fields
     assert len(result.stdout.split()) > 0
