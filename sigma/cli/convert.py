@@ -21,7 +21,7 @@ from sigma.exceptions import (
 from sigma.plugins import InstalledSigmaPlugins
 from sigma.processing.pipeline import ProcessingPipeline
 from sigma.processing.resolver import ProcessingPipelineResolver
-from sigma.cli.pysigma import build_sigma_policy
+from sigma.cli.pysigma import build_sigma_policy, policy_limit_options
 
 plugins = InstalledSigmaPlugins.autodiscover()
 backends = plugins.backends
@@ -488,6 +488,7 @@ def write_separate_files(
     type=click.Path(exists=True, path_type=pathlib.Path),
     help="Allowed paths for template variable expansion. Can be specified multiple times.",
 )
+@policy_limit_options
 @click.argument(
     "input",
     nargs=-1,
@@ -525,6 +526,7 @@ def convert(
     input,
     file_pattern,
     verbose,
+    **policy_limits,
 ):
     """
     Convert Sigma rules into queries. INPUT can be multiple files or directories. This command automatically recurses
@@ -566,7 +568,7 @@ def convert(
         for k, v in backend_options.items()
     }
 
-    policy = build_sigma_policy(policy_profile, regex_engine, enable_template_vars, template_vars_path, allow_external_sources)
+    policy = build_sigma_policy(policy_profile, regex_engine, enable_template_vars, template_vars_path, allow_external_sources, policy_limits)
 
     # Initialize processing pipeline and backend
     backend_class = backends[target]
