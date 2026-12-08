@@ -8,7 +8,7 @@ from dataclasses import fields
 
 import click
 from prettytable import PrettyTable
-from sigma.cli.pysigma import build_sigma_policy
+from sigma.cli.pysigma import build_sigma_policy, policy_limit_options
 
 from sigma.cli.rules import escape_control_chars, load_rules
 from sigma.exceptions import SigmaConditionError, SigmaError
@@ -229,6 +229,7 @@ def load_and_check_rules(input, file_pattern, rule_errors, cond_errors, junit_re
     type=click.Path(exists=True, path_type=pathlib.Path),
     help="Allowed paths for template variable expansion. Can be specified multiple times.",
 )
+@policy_limit_options
 @click.option(
     "--validation-config",
     "-c",
@@ -278,12 +279,13 @@ def load_and_check_rules(input, file_pattern, rule_errors, cond_errors, junit_re
 def check(
     input, validation_config, file_pattern, fail_on_error, fail_on_issues, junitxml, exclude,
     policy_profile, regex_engine, allow_external_sources, enable_template_vars, template_vars_path,
+    **policy_limits,
 ):
     """Check Sigma rules for validity and best practices (not yet implemented)."""
     
     rule_validator = setup_validator(validation_config, exclude)
 
-    policy = build_sigma_policy(policy_profile, regex_engine, enable_template_vars, template_vars_path, allow_external_sources)
+    policy = build_sigma_policy(policy_profile, regex_engine, enable_template_vars, template_vars_path, allow_external_sources, policy_limits)
 
     try:
         rule_errors = Counter()
