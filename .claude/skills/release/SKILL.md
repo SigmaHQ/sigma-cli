@@ -53,9 +53,31 @@ unmerged version-bump PR.
    `[tool.poetry]`, otherwise edit `[project] version`. If it also appears in code or docs
    (`__version__`, `conf.py`), update it; grep for the old version. Touch lock files only if the
    repo commits one and dependencies change.
-5. **Notes.** If the repo has a `CHANGELOG*`, add the section in its format; otherwise the notes
-   go into the GitHub release body. Group by Added / Changed / Fixed / Breaking, link PRs, no
-   marketing text. Show the draft to the user.
+5. **Notes.** If the repo has a `CHANGELOG*`, add the section in its format. The GitHub release
+   body always gets notes in this structure (omit empty sections):
+
+   ```markdown
+   ## What's Changed
+
+   ### Breaking Changes
+   - Description (#N)
+
+   ### New Features
+   - Description (#N)
+
+   ### Bug Fixes
+   - Description (#N)
+
+   ### Other Changes
+   - Description (#N)
+
+   **Full Changelog**: https://github.com/<owner>/<repo>/compare/<old_tag>...v<version>
+   ```
+
+   One concise line per change, linked to its PR; mention `Fixes #N` where a PR closes an issue.
+   Source: PR titles and descriptions (`gh pr list --state merged --base <default> --search
+   "merged:>=<YYYY-MM-DD>" --json number,title,body,labels --limit 200`). Show the draft to the
+   user for review and amendment.
 6. **Validate locally** with the repo's own steps (`AGENTS.md`, else `test.yml` and the `build` job
    of `release.yml`): install, formatter check, full tests, then `poetry build` and
    `twine check dist/*`. Check that the artifact version matches. Delete `dist/` afterwards.
@@ -67,10 +89,14 @@ unmerged version-bump PR.
    Watch the run `Release to PyPI` (`build`, then `publish-testpypi`); verify on test.pypi.org
    and optionally in a fresh venv:
    `pip install -i https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple <pkg>==<version>`.
-9. **GitHub release (publishes to PyPI).** With separate confirmation:
-   `gh release create v<version> --verify-tag --title v<version> --notes-file <notes>`
-   (`--prerelease` for pre-releases). Watch `publish-pypi`, then verify on pypi.org and with
-   `pip install <pkg>==<version>` in a fresh venv.
+9. **GitHub release (publishes to PyPI).** With separate confirmation. PR titles and
+   descriptions contain quotes, backticks and `$`; never put the notes or text built from them on
+   a shell command line, not even in double quotes (the shell would interpret backticks, `$(...)`
+   and `$VAR`). Write the approved notes to a temporary file outside the repo with a file-write
+   tool (not `echo`, `printf` or a heredoc), then:
+   `gh release create v<version> --verify-tag --title v<version> --notes-file <file>`
+   (`--prerelease` for pre-releases) and delete the file. Watch `publish-pypi`, then verify on
+   pypi.org and with `pip install <pkg>==<version>` in a fresh venv.
 10. **Afterwards.** Report links (tag, release, PyPI). Name follow-ups in dependent repos
     (constraint bump, their release, plugin lists) but do not do them unasked.
 
