@@ -95,12 +95,60 @@ def check_pysigma_version():
     return importlib.metadata.version("pysigma") in version_specifier
 
 
+class PolicyLimitType(click.ParamType):
+    """Positive integer or ``none`` (disables the limit)."""
+
+    name = "integer|none"
+
+    def convert(self, value, param, ctx):
+        if isinstance(value, str) and value.strip().lower() in ("none", "unlimited"):
+            return UNLIMITED
+        try:
+            number = int(value)
+        except (TypeError, ValueError):
+            self.fail(f"{value!r} is not a positive integer or 'none'.", param, ctx)
+        if number <= 0:
+            self.fail(f"{value!r} is not a positive integer or 'none'.", param, ctx)
+        return number
+
+
+UNLIMITED = "none"
+
+# CLI option name -> (SigmaPolicy field, description)
+POLICY_LIMIT_OPTIONS = {
+    "max_rule_elements": "Maximum number of detection items and values a detection item transformation may grow a rule to.",
+    "max_rule_string_length": "Maximum total length of the string values a detection item transformation may grow a rule to.",
+    "max_collection_expansion": "Maximum number of nodes that the global and repeat collection actions may add to a collection.",
+    "max_condition_nodes": "Maximum number of condition tree nodes that multiple references to detections may add to a rule.",
+    "max_correlation_query_length": "Maximum total length of the queries referenced by a correlation rule.",
+    "max_modifier_growth": "Maximum number of characters that the modifiers of a detection item may add to its values.",
+    "max_query_size": "Maximum length of a query produced by a query postprocessing item.",
+    "max_output_size": "Maximum length of the output produced by a finalizer.",
+}
+
+
+def policy_limit_options(func):
+    """Add one option per pySigma policy limit to a command. The values are passed to the command as
+    keyword arguments named like the SigmaPolicy fields and have to be handed over to build_sigma_policy."""
+    for name, description in reversed(POLICY_LIMIT_OPTIONS.items()):
+        func = click.option(
+            "--" + name.replace("_", "-"),
+            name,
+            type=PolicyLimitType(),
+            default=None,
+            metavar="INTEGER|none",
+            help=f"{description} Use 'none' to disable the limit. Defaults to the limit of the policy.",
+        )(func)
+    return func
+
+
 def build_sigma_policy(
     policy_profile: "str | None",
     regex_engine: "str | None",
     enable_template_vars: bool,
     template_vars_path,
     allow_external_sources: bool,
+    limits: "dict | None" = None,
 ) -> SigmaPolicy:
     base = {"safe": SafePolicy, "trusted": TrustedPolicy}.get(policy_profile, default_policy)
     overrides: dict = {}
@@ -114,6 +162,11 @@ def build_sigma_policy(
         overrides["vars_allowed_paths"] = tuple(str(p) for p in template_vars_path)
     if allow_external_sources:
         overrides["allow_external_sources"] = True
+    for name, value in (limits or {}).items():
+        if name not in POLICY_LIMIT_OPTIONS:
+            raise ValueError(f"Unknown policy limit {name}")
+        if value is not None:
+            overrides[name] = None if value == UNLIMITED else value
     policy = dataclasses.replace(base, **overrides) if overrides else base
     # Global fallback for load_ruleset() which has no policy parameter
     _sigma_policy_module.default_policy = policy

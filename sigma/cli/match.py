@@ -37,7 +37,7 @@ from sigma.cli.events import (
     read_events,
     readers,
 )
-from sigma.cli.pysigma import build_sigma_policy
+from sigma.cli.pysigma import build_sigma_policy, policy_limit_options
 from sigma.cli.rules import check_rule_errors, echo_traceback, escape_control_chars, load_rules
 
 
@@ -435,6 +435,7 @@ def build_cli_logsource(category, product, service) -> EventLogSource | None:
     type=click.Path(exists=True, path_type=pathlib.Path),
     help="Allowed paths for template variable expansion. Can be specified multiple times.",
 )
+@policy_limit_options
 @click.option(
     "--verbose",
     is_flag=True,
@@ -477,6 +478,7 @@ def match(
     template_vars_path,
     verbose,
     input,
+    **policy_limits,
 ):
     """
     Match log events against Sigma rules.
@@ -495,7 +497,7 @@ def match(
             click.echo(click.style("Warning: ", fg="yellow") + escape_control_chars(message), err=True)
 
     policy = build_sigma_policy(
-        policy_profile, regex_engine, enable_template_vars, template_vars_path, allow_external_sources
+        policy_profile, regex_engine, enable_template_vars, template_vars_path, allow_external_sources, policy_limits
     )
 
     processing_pipeline = None
