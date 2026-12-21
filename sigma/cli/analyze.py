@@ -69,13 +69,13 @@ def svg_output_path(output) -> pathlib.Path:
     "--min-level",
     "-L",
     default="INFORMATIONAL",
-    help="The minimun level of the rule to be include.",
+    help="The minimum level of the rule to be included.",
 )
 @click.option(
     "--min-status",
     "-T",
     default="UNSUPPORTED",
-    help="The minimun status of the rule to be include.",
+    help="The minimum status of the rule to be included.",
 )
 @click.option(
     "--subtechniques/--no-subtechniques",
