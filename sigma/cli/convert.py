@@ -558,7 +558,7 @@ def convert(
             )
         )
 
-    # Merge backend options: multiple occurences of a key result in array of values
+    # Merge backend options: multiple occurrences of a key result in array of values
     backend_options = dict()
     for option in backend_option:
         for k, v in option.items():
@@ -702,7 +702,7 @@ def convert(
                     bytes("\n\n".join(result) + "\n", encoding), output, nl=False
                 )
             elif isinstance(result, list) and all(
-                (  # List of dicts: concatenate with newline and render each result als JSON.
+                (  # List of dicts: concatenate with newline and render each result as JSON.
                     isinstance(item, dict) for item in result
                 )
             ):
