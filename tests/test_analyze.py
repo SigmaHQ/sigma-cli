@@ -295,6 +295,23 @@ def test_logsource_invalid_rule():
     assert "at least one condition" in result.stderr
 
 
+def test_logsource_no_rules(tmp_path):
+    cli = CliRunner()
+    result = cli.invoke(analyze_logsource, ["-", str(tmp_path)])
+    assert result.exit_code == 0
+    assert "Logsource | Overall" in result.stdout
+
+
+def test_logsource_unknown_sort_column():
+    cli = CliRunner()
+    result = cli.invoke(
+        analyze_logsource, ["--sort-by", "invalid", "-", "tests/files/valid"]
+    )
+    assert result.exit_code == 2
+    assert "--sort-by" in result.stderr
+    assert "is not one of" in result.stderr
+
+
 def test_fields_help():
     cli = CliRunner()
     result = cli.invoke(analyze_fields, ["--help"])
