@@ -9,7 +9,11 @@ from sigma.cli.rules import check_rule_errors, escape_control_chars, load_rules
 from sigma.cli.pysigma import build_sigma_policy
 from sigma.analyze.attack import score_functions, calculate_attack_scores
 from sigma.analyze.fields import extract_fields_from_collection
-from sigma.analyze.stats import create_logsourcestats, format_row
+from sigma.analyze.stats import (
+    create_logsourcestats,
+    format_row,
+    template_stat_detail,
+)
 from sigma.rule import SigmaLevel, SigmaStatus
 from sigma.plugins import InstalledSigmaPlugins
 from sigma.conversion.base import Backend
@@ -245,7 +249,7 @@ def analyze_attack(
 @click.option(
     "--sort-by",
     "-k",
-    type=str,
+    type=click.Choice(["Logsource", *template_stat_detail]),
     default="Overall",
     show_default=True,
     help="Sort by column.",
@@ -270,7 +274,7 @@ def analyze_logsource(
     stats = create_logsourcestats(rules)
 
     # Extract column header
-    headers = ["Logsource"] + list(next(iter(stats.values())).keys())
+    headers = ["Logsource", *template_stat_detail]
 
     # Prepare rows
     rows = [
