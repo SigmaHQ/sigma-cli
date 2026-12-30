@@ -373,6 +373,28 @@ def test_match_invalid_csv_row(tmp_path):
     assert "more values than the header" in result.output
 
 
+@pytest.mark.parametrize(
+    "name,content",
+    [
+        ("events.csv", '"Image","User"\r\n"/usr/bin/curl","root"\r\n'),
+        ("events.jsonl", '{"Image": "/usr/bin/curl"}\n'),
+        ("events.json", '[{"Image": "/usr/bin/curl"}]'),
+    ],
+)
+@pytest.mark.parametrize("encoding", ["utf-8", "UTF8"])
+def test_match_events_with_bom(tmp_path, name, content, encoding):
+    events = tmp_path / name
+    events.write_text(content, encoding="utf-8-sig", newline="")
+    args = ["--encoding", encoding, "--product", "linux", "--category", "process_creation", "tests/files/match_linux"]
+    result = invoke(["-e", str(events)] + args)
+    assert result.exit_code == 0, result.output
+    assert "1 match of 1 rule" in result.stderr
+
+    result = invoke(["-e", "-", "-f", events.suffix[1:]] + args, input=events.read_bytes())
+    assert result.exit_code == 0, result.output
+    assert "1 match of 1 rule" in result.stderr
+
+
 def test_match_timestamp_field(tmp_path):
     events = tmp_path / "events.jsonl"
     events.write_text('{"when": "2020-05-01 10:00:00", "Image": "/usr/bin/curl"}\n')

@@ -4,6 +4,7 @@ Event readers for ``sigma match``. Each reader converts a log source into pySigm
 
 from __future__ import annotations
 
+import codecs
 import io
 import pathlib
 import sys
@@ -50,6 +51,18 @@ def detect_format(path: pathlib.Path) -> str:
     return extension_formats.get(path.suffix.lower(), "jsonl")
 
 
+def text_encoding(encoding: str) -> str:
+    """
+    Skip the byte order mark that Windows tools like PowerShell and Excel put at the start of UTF-8
+    files. It would become part of the first CSV field name and is no valid JSON.
+    """
+    try:
+        is_utf8 = codecs.lookup(encoding).name == "utf-8"
+    except LookupError:
+        return encoding
+    return "utf-8-sig" if is_utf8 else encoding
+
+
 def read_events(
     path: pathlib.Path, format: str | None, options: ReaderOptions
 ) -> EventIterator:
@@ -65,7 +78,7 @@ def read_events(
             yield from reader(sys.stdin.buffer, source, options)
         else:
             stream = io.TextIOWrapper(
-                sys.stdin.buffer, encoding=options.encoding, newline=""
+                sys.stdin.buffer, encoding=text_encoding(options.encoding), newline=""
             )
             try:
                 yield from reader(stream, source, options)
@@ -77,7 +90,7 @@ def read_events(
         yield from reader(str(path), source, options)
     else:
         try:
-            with open(path, "r", encoding=options.encoding, newline="") as stream:
+            with open(path, "r", encoding=text_encoding(options.encoding), newline="") as stream:
                 yield from reader(stream, source, options)
         except (OSError, UnicodeDecodeError) as e:
             raise EventReaderError(f"{source}: can't read file: {e}")
