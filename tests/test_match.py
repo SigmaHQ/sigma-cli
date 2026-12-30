@@ -494,6 +494,13 @@ def test_read_jsonl_records_and_raw():
     assert all(e.logsource == EventLogSource() for e in events)
 
 
+@pytest.mark.parametrize("separator", ["\u2028", "\u2029", "\x85"])
+def test_read_json_lines_with_unicode_line_separator(separator):
+    content = f'{{"a": "x{separator}y"}}\r\n{{"a": "z"}}\n'
+    events = list(read_json(io.StringIO(content, newline=""), "x", ReaderOptions()))
+    assert [(e.record, e.data) for e in events] == [(1, {"a": f"x{separator}y"}), (2, {"a": "z"})]
+
+
 def test_read_json_single_object():
     logsource = EventLogSource(product="test")
     events = list(read_json(io.StringIO('{"a": {"b": 1}}'), "x", ReaderOptions(logsource=logsource)))

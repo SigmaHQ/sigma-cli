@@ -5,6 +5,7 @@ Readers for text-based event formats: JSON Lines, JSON and CSV.
 from __future__ import annotations
 
 import csv
+import io
 import json
 import re
 from typing import IO, Any
@@ -55,7 +56,8 @@ def read_json(stream: IO[str], source: str, options: ReaderOptions) -> EventIter
         document = json.loads(content)
     except json.JSONDecodeError as e:
         if e.msg == "Extra data":  # more than one JSON value: JSON Lines
-            yield from read_jsonl(content.splitlines(keepends=True), source, options)
+            # Not splitlines(): JSON strings may contain U+2028, U+2029 or U+0085.
+            yield from read_jsonl(io.StringIO(content, newline=""), source, options)
             return
         raise EventReaderError(f"{source}: invalid JSON: {e}")
 
