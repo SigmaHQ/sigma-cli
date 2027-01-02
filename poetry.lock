@@ -2317,4 +2317,4 @@ svg = ["mitreattack-python"]
 [metadata]
 lock-version = "2.1"
 python-versions = "^3.11"
-content-hash = "be9d73d940796f3439acd8ebda6a8659cbbe5b9edd8e3dde7e398134961e8972"
+content-hash = "e990c7deabe98bbf1b95ec3740514e991c9549319c0abd2717d98add55aeee07"
