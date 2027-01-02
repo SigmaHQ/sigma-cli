@@ -114,16 +114,33 @@ class PolicyLimitType(click.ParamType):
 
 UNLIMITED = "none"
 
-# CLI option name -> (SigmaPolicy field, description)
-POLICY_LIMIT_OPTIONS = {
+# SigmaPolicy limit field -> description
+POLICY_LIMIT_DESCRIPTIONS = {
     "max_rule_elements": "Maximum number of detection items and values a detection item transformation may grow a rule to.",
     "max_rule_string_length": "Maximum total length of the string values a detection item transformation may grow a rule to.",
     "max_collection_expansion": "Maximum number of nodes that the global and repeat collection actions may add to a collection.",
     "max_condition_nodes": "Maximum number of condition tree nodes that multiple references to detections may add to a rule.",
+    "max_condition_depth": "Maximum nesting depth of the condition of a rule or correlation rule.",
     "max_correlation_query_length": "Maximum total length of the queries referenced by a correlation rule.",
     "max_modifier_growth": "Maximum number of characters that the modifiers of a detection item may add to its values.",
     "max_query_size": "Maximum length of a query produced by a query postprocessing item.",
     "max_output_size": "Maximum length of the output produced by a finalizer.",
+    "max_regex_program_size": "Maximum total size of the large regular expressions in a collection of rules.",
+    "max_yaml_depth": "Maximum nesting depth of a YAML document.",
+    "max_alias_expansion": "Maximum number of nodes that the aliases of a YAML document may add to it.",
+    "alias_expansion_chars_per_node": "Number of characters of a string that count as one more node for --max-alias-expansion. Smaller values are stricter.",
+    "max_placeholder_expansions": "Maximum number of values created by replacing the placeholders of one value.",
+    "max_windash_dashes": "Maximum number of dashes in one value that the windash modifier expands.",
+    "max_json_indent": "Maximum indentation of the json finalizer.",
+    "max_format_spec_number": "Maximum width and precision of format specifications in simple templates and query expressions.",
+    "max_external_response_size": "Maximum number of bytes that a pipeline loads from an HTTP endpoint or a command.",
+}
+
+# Older supported pySigma versions don't have all limits. Only those of the installed version are offered.
+POLICY_LIMIT_OPTIONS = {
+    name: description
+    for name, description in POLICY_LIMIT_DESCRIPTIONS.items()
+    if name in SigmaPolicy.limit_fields
 }
 
 
