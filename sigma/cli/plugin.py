@@ -13,6 +13,14 @@ from textwrap import fill
 from sigma.cli.pysigma import check_pysigma as check_pysigma_command, pip_safe_path
 from sigma.cli.rules import escape_control_chars as esc
 
+# Display values for the result of SigmaPlugin.is_compatible(). None is returned if the compatibility
+# can't be determined, e.g. for plugins that are not installed from PyPI.
+COMPATIBILITY_STATE = {
+    True: "yes",
+    False: "no",
+    None: "unknown",
+}
+
 
 @click.group(
     name="plugin",
@@ -44,11 +52,6 @@ def plugin_group():
 @click.argument("search", default="")
 def list_plugins(plugin_type: str, plugin_state: str, compatible: bool, search: str):
     plugins = SigmaPluginDirectory.default_plugin_directory()
-    compatibility_state = {
-        True: "yes",
-        False: "no",
-        None: "unknown",
-    }
 
     get_plugins_args = dict()
     if plugin_type:
@@ -66,7 +69,7 @@ def list_plugins(plugin_type: str, plugin_state: str, compatible: bool, search: 
                 esc(plugin.type),
                 esc(plugin.state),
                 fill(esc(plugin.description), width=60),
-                compatibility_state[plugin.is_compatible()],
+                COMPATIBILITY_STATE[plugin.is_compatible()],
                 len(plugin.capabilities),
             )
             for plugin in plugins.get_plugins(
@@ -107,8 +110,7 @@ def show_plugin(uuid: bool, plugin_identifier: str):
             ("State", esc(plugin.state)),
             ("Package", esc(plugin.package)),
             ("Description", fill(esc(plugin.description), width=60)),
-            ("Required pySigma version", esc(plugin.pysigma_version)),
-            ("Compatible?", plugin.is_compatible()),
+            ("Compatible?", COMPATIBILITY_STATE[plugin.is_compatible()]),
             ("Capabilities", "\n".join(esc(capability) for capability in plugin.capabilities)),
             ("Project URL", esc(plugin.project_url)),
             ("Report Issue URL", esc(plugin.report_issue_url)),
@@ -143,15 +145,27 @@ def install_plugin(
         for plugin_identifier in plugin_identifiers
     ]
     if compatibility_check:
-        incompatible = [
-            plugin_identifier
+        compatibility = [
+            (plugin_identifier, plugin.is_compatible())
             for plugin_identifier, plugin in plugins
-            if not plugin.is_compatible()
         ]
-        if incompatible:
+        problems = [
+            message + ", ".join(f"'{esc(plugin_identifier)}'" for plugin_identifier in identifiers)
+            for message, identifiers in (
+                (
+                    "Plugin not compatible with installed pySigma version: ",
+                    [identifier for identifier, state in compatibility if state is False],
+                ),
+                (
+                    "Plugin compatibility with installed pySigma version can't be determined: ",
+                    [identifier for identifier, state in compatibility if state is None],
+                ),
+            )
+            if identifiers
+        ]
+        if problems:
             raise click.exceptions.ClickException(
-                "Plugin not compatible with installed pySigma version: "
-                + ", ".join(f"'{esc(plugin_identifier)}'" for plugin_identifier in incompatible)
+                "! ".join(problems)
                 + "! No plugin was installed. "
                 + click.style("Use '--force-install' or its shortcut '-f' to install anyway.", fg="green")
             )
@@ -186,12 +200,20 @@ def upgrade_plugin(compatibility_check: bool, check_pysigma: bool):
                 if not compatibility_check:
                     plugin.upgrade()
                     click.echo(f"Successfully upgraded plugin '{esc(plugin.id)}'")
-                elif plugin.is_compatible():
+                    continue
+
+                compatible = plugin.is_compatible()
+                if compatible:
                     # Install the newest release that is compatible with the installed pySigma version
                     # instead of an unpinned upgrade to the newest release, which might require
                     # another pySigma version.
                     plugin.install()
                     click.echo(f"Successfully upgraded plugin '{esc(plugin.id)}'")
+                elif compatible is None:
+                    click.echo(
+                        f"Compatibility of plugin '{esc(plugin.id)}' with installed pySigma version "
+                        "can't be determined, use '--no-compatibility-check' to upgrade anyway"
+                    )
                 else:
                     click.echo(
                         f"Plugin '{esc(plugin.id)}' not compatible with installed pySigma version"

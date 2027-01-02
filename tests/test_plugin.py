@@ -134,6 +134,17 @@ def test_plugin_show_identifier(plugin_directory):
     assert "Splunk" in plugin_show.output
 
 
+@pytest.mark.parametrize(
+    "compatible,expected", [(True, "yes"), (False, "no"), (None, "unknown")]
+)
+def test_plugin_show_compatibility(plugin_directory, monkeypatch, compatible, expected):
+    monkeypatch.setattr(SigmaPlugin, "is_compatible", lambda self: compatible)
+    result = CliRunner().invoke(plugin_group, ["show", "splunk"])
+    assert result.exit_code == 0
+    row = next(line for line in result.output.splitlines() if "Compatible?" in line)
+    assert row.split("|")[2].strip() == expected
+
+
 def test_plugin_show_nonexisting(plugin_directory):
     cli = CliRunner()
     plugin_show = cli.invoke(plugin_group, ["show", "notexisting"])
@@ -226,6 +237,20 @@ def test_plugin_install_incompatible_installs_nothing(monkeypatch):
     assert "'b'" in result.output
 
 
+def test_plugin_install_unknown_compatibility(monkeypatch):
+    plugins, installed = _stub_plugins(monkeypatch, {"a": True, "b": None, "c": False})
+    cli = CliRunner()
+    result = cli.invoke(install_plugin, ["a", "b", "c"])
+    assert result.exit_code != 0
+    assert installed == []
+    assert "not compatible with installed pySigma version: 'c'" in result.output
+    assert "can't be determined: 'b'" in result.output
+
+    result = cli.invoke(install_plugin, ["-f", "b"])
+    assert result.exit_code == 0
+    assert installed == [plugins["b"]]
+
+
 def test_plugin_install_multiple_compatible(monkeypatch):
     plugins, installed = _stub_plugins(monkeypatch, {"a": True, "b": True})
     cli = CliRunner()
@@ -300,6 +325,15 @@ def test_plugin_upgrade_installs_compatible_release(stubbed_plugin):
     assert "Successfully upgraded plugin 'demo'" in result.output
     assert stubbed_plugin["pip"][-1][-1] == "pysigma-backend-demo==1.0.0"
     assert stubbed_plugin["check_pysigma"] == 1
+
+
+def test_plugin_upgrade_unknown_compatibility(stubbed_plugin, monkeypatch):
+    monkeypatch.setattr(SigmaPlugin, "is_compatible", lambda self: None)
+    result = CliRunner().invoke(upgrade_plugin, [])
+    assert result.exit_code == 0
+    assert "can't be determined" in result.output
+    assert "Successfully" not in result.output
+    assert stubbed_plugin["pip"] == []
 
 
 def test_plugin_upgrade_without_compatibility_check(stubbed_plugin):
