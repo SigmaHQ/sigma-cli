@@ -68,6 +68,64 @@ def test_commands_offer_limit_options(command):
         assert "--" + name.replace("_", "-") in result.output
 
 
+def requires_limit(name):
+    return pytest.mark.skipif(
+        name not in _sigma_policy_module.SigmaPolicy.limit_fields,
+        reason=f"Installed pySigma version has no policy limit {name}",
+    )
+
+
+RULE = """
+title: Test
+status: test
+logsource:
+    category: test
+detection:
+    selection:
+        field{modifier}: {value}
+    condition: {condition}
+"""
+
+
+@pytest.mark.parametrize(
+    "option, value, rule",
+    [
+        pytest.param(
+            "--max-yaml-depth",
+            "2",
+            RULE.format(modifier="", value="value", condition="selection"),
+            marks=requires_limit("max_yaml_depth"),
+        ),
+        pytest.param(
+            "--max-condition-depth",
+            "1",
+            RULE.format(modifier="", value="value", condition="not (selection and not selection)"),
+            marks=requires_limit("max_condition_depth"),
+        ),
+        pytest.param(
+            "--max-windash-dashes",
+            "1",
+            RULE.format(modifier="|windash", value="'-a -b'", condition="selection"),
+            marks=requires_limit("max_windash_dashes"),
+        ),
+    ],
+)
+def test_limit_option_is_enforced(tmp_path, option, value, rule):
+    (tmp_path / "rule.yml").write_text(rule)
+    args = ["-t", "text_query_test", "--without-pipeline", str(tmp_path)]
+    assert CliRunner().invoke(convert, args).exit_code == 0
+    assert CliRunner().invoke(convert, [option, value] + args).exit_code != 0
+
+
+@requires_limit("max_yaml_depth")
+def test_check_limit_option_applies_to_validation_config():
+    args = ["-c", "tests/files/validation_config.yml", "tests/files/valid"]
+    assert CliRunner().invoke(check, args).exit_code == 0
+    result = CliRunner().invoke(check, ["--max-yaml-depth", "1"] + args)
+    assert result.exit_code == 1
+    assert "Failed to load validation configuration" in result.output
+
+
 def test_convert_limit_option():
     result = CliRunner().invoke(
         convert,

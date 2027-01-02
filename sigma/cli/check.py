@@ -106,7 +106,12 @@ def setup_validator(validation_config, exclude):
             click.echo(
                 f"A configuration file and the `--exclude` parameter was set, ignoring the `--exclude` parameter."
             )
-        rule_validator = SigmaValidator.from_yaml(validation_config.read(), validators)
+        try:
+            rule_validator = SigmaValidator.from_yaml(validation_config.read(), validators)
+        except SigmaError as e:
+            raise click.ClickException(
+                f"Failed to load validation configuration: {escape_control_chars(e)}"
+            ) from e
     return rule_validator
     
 # ==========================================
@@ -283,9 +288,9 @@ def check(
 ):
     """Check Sigma rules for validity and best practices (not yet implemented)."""
     
-    rule_validator = setup_validator(validation_config, exclude)
-
+    # Sets the default policy that the validation configuration is loaded with, so it has to come first.
     policy = build_sigma_policy(policy_profile, regex_engine, enable_template_vars, template_vars_path, allow_external_sources, policy_limits)
+    rule_validator = setup_validator(validation_config, exclude)
 
     try:
         rule_errors = Counter()
